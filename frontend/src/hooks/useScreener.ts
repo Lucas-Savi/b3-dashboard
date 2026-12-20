@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { DividendRankingFilters, ScreenerFilters } from "../types";
+import type { DividendRankingFilters, PerfilGraham, ScreenerFilters } from "../types";
 
 export function useScreenerStatus() {
   return useQuery({
@@ -30,6 +30,15 @@ export function useDividendRanking(filters: DividendRankingFilters, running = fa
   });
 }
 
+export function useInvestidorInteligente(perfil: PerfilGraham, receitaMin: number, running = false) {
+  return useQuery({
+    queryKey: ["investidor-inteligente", perfil, receitaMin],
+    queryFn: () => api.getInvestidorInteligente(perfil, receitaMin),
+    staleTime: 0,
+    refetchInterval: running ? 5000 : false,
+  });
+}
+
 export function useRefreshScreener() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -44,6 +53,7 @@ export function useRefreshScreener() {
         if (!status.running) {
           clearInterval(poll);
           queryClient.invalidateQueries({ queryKey: ["screener"] });
+          queryClient.invalidateQueries({ queryKey: ["investidor-inteligente"] });
           queryClient.invalidateQueries({ queryKey: ["ranking-dividendos"] });
         }
       }, 2000);

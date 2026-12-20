@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -118,3 +120,42 @@ class DividendRankingEntry(ScreenerEntryResponse):
     nota: float = Field(
         description="Média de nota_dy, recorrência, estabilidade e nota_rentabilidade; × 0,7 se o preço caiu em 5 anos"
     )
+
+
+class CriterioLivro(BaseModel):
+    id: str
+    nome: str
+    regra: str = Field(description="O critério do livro, já adaptado aos dados disponíveis")
+    status: Literal["ok", "falha", "sem_dado", "na"]
+    detalhe: str = Field(description="Valor da ação para o critério")
+
+
+class LucroAno(BaseModel):
+    ano: int
+    lucro: float | None = None
+    lpa: float | None = None
+
+
+class InvestidorInteligenteEntry(BaseModel):
+    posicao: int
+    ticker: str
+    company_name: str | None = None
+    sector: str | None = None
+    price: float | None = None
+    pl: float | None = None
+    pvpa: float | None = None
+    dy_12m: float | None = None
+    receita: float | None = None
+    liquidez: float | None = None
+    lpa_medio_3a: float | None = None
+    pl_medio_3a: float | None = Field(None, description="Preço / LPA médio dos últimos 3 anos")
+    crescimento_lpa_anual: float | None = Field(None, description="Taxa anual do LPA, médias suavizadas")
+    vpa_tangivel: float | None = None
+    ncav_acao: float | None = Field(None, description="(Ativo circulante − passivo total) / ações")
+    anos_dividendos_seguidos: int | None = None
+    lucros: list[LucroAno] = []
+    criterios: list[CriterioLivro]
+    atendidos: int
+    aplicaveis: int
+    aprovado: bool
+    updated_at: str | None = None
