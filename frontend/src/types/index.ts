@@ -53,6 +53,11 @@ export interface DividendsResponse {
   dy_medio: number | null;
   anos_historico: number;
   historico: DividendYear[];
+  recorrencia: number | null;
+  estabilidade: number | null;
+  anos_com_pagamento: number;
+  anos_analisados: number;
+  pagamentos_12m: number;
 }
 
 export interface ScreenerEntry {
@@ -73,8 +78,28 @@ export interface ScreenerEntry {
   dy_5a: number | null;
   dy_10a: number | null;
   dy_medio: number | null;
+  recorrencia: number | null;
+  estabilidade: number | null;
+  anos_com_pagamento: number | null;
+  anos_analisados: number | null;
+  pagamentos_12m: number | null;
   aprovado_graham: boolean;
   updated_at: string | null;
+}
+
+export interface DividendRankingEntry extends ScreenerEntry {
+  posicao: number;
+  dy_base: number | null;
+  nota_dy: number;
+  nota: number;
+}
+
+// null = filtro desligado
+export interface DividendRankingFilters {
+  apenas_graham: boolean;
+  pl_max: number | null;
+  dy_min: number | null;
+  recorrencia_min: number | null;
 }
 
 export interface ScreenerStatus {

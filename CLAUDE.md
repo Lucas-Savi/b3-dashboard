@@ -72,6 +72,11 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 ### 5. Comparação de Ativos
 - Comparar até 4 ativos lado a lado nos indicadores fundamentalistas
 
+### 6. Ranking de Dividendos (aba `/dividendos`)
+- Usa o cache do screener (`GET /api/ranking/dividendos`)
+- Nota 0–100 = média de: DY (DY 5A, ou DY 12M sem 5 anos; ≥ 12% = 100), recorrência (% dos últimos 10 anos completos com provento) e estabilidade (100 × (1 − CV dos proventos anuais por ação))
+- Abre filtrado pelas aprovadas por Graham; filtros de P/L máximo, DY mínimo e recorrência mínima; ordenação rápida por menor P/L. Empate na nota: menor P/L
+
 ---
 
 ## Estrutura de Pastas

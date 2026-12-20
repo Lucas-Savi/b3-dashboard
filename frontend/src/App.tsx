@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
+import DividendRanking from "./pages/DividendRanking";
 import Home from "./pages/Home";
 import Screener from "./pages/Screener";
 import Stock from "./pages/Stock";
@@ -11,6 +12,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/acao/:ticker" element={<Stock />} />
         <Route path="/screener" element={<Screener />} />
+        <Route path="/dividendos" element={<DividendRanking />} />
       </Route>
     </Routes>
   );

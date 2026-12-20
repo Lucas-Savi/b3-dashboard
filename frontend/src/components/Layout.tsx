@@ -41,6 +41,7 @@ export default function Layout() {
           <nav className="flex gap-4 text-sm text-gray-400 shrink-0">
             <Link to="/" className="hover:text-white transition-colors">Início</Link>
             <Link to="/screener" className="hover:text-white transition-colors">Screener</Link>
+            <Link to="/dividendos" className="hover:text-white transition-colors">Dividendos</Link>
           </nav>
         </div>
       </header>

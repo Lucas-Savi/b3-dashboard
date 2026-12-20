@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { ScreenerFilters } from "../types";
+import type { DividendRankingFilters, ScreenerFilters } from "../types";
 
 export function useScreenerStatus() {
   return useQuery({
@@ -20,6 +20,16 @@ export function useScreener(filters: Partial<ScreenerFilters>, running = false) 
   });
 }
 
+// O ranking usa o mesmo cache do screener; recarrega enquanto a atualização roda
+export function useDividendRanking(filters: DividendRankingFilters, running = false) {
+  return useQuery({
+    queryKey: ["ranking-dividendos", filters],
+    queryFn: () => api.getDividendRanking(filters),
+    staleTime: 0,
+    refetchInterval: running ? 5000 : false,
+  });
+}
+
 export function useRefreshScreener() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -34,6 +44,7 @@ export function useRefreshScreener() {
         if (!status.running) {
           clearInterval(poll);
           queryClient.invalidateQueries({ queryKey: ["screener"] });
+          queryClient.invalidateQueries({ queryKey: ["ranking-dividendos"] });
         }
       }, 2000);
     },
