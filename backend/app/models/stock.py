@@ -59,5 +59,7 @@ class ScreenerEntry(Base):
     anos_com_pagamento: Mapped[int | None] = mapped_column(Integer)
     anos_analisados: Mapped[int | None] = mapped_column(Integer)
     pagamentos_12m: Mapped[int | None] = mapped_column(Integer)
+    rentabilidade_5a: Mapped[float | None] = mapped_column(Float)        # % de alta do preço em 5 anos
+    rentabilidade_anual_5a: Mapped[float | None] = mapped_column(Float)  # média anual composta (CAGR) em 5 anos
     aprovado_graham: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

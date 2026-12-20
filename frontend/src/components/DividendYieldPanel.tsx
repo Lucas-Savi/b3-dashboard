@@ -67,6 +67,18 @@ export default function DividendYieldPanel({ ticker }: { ticker: string }) {
               ok={null}
               description="Quantidade de proventos nos últimos 12 meses"
             />
+            <GrahamBadge
+              label="Alta em 5 anos"
+              value={formatPercent(data.rentabilidade_5a)}
+              ok={null}
+              description="Valorização do preço em 5 anos, sem proventos"
+            />
+            <GrahamBadge
+              label="Média anual (5 anos)"
+              value={formatPercent(data.rentabilidade_anual_5a)}
+              ok={null}
+              description="Alta média composta por ano nos últimos 5 anos"
+            />
           </div>
 
           {data.historico.length > 0 && (

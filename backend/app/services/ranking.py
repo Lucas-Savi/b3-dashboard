@@ -32,6 +32,8 @@ def ranking_dividendos(
     pl_max: float | None = None,
     dy_min: float | None = None,
     recorrencia_min: float | None = None,
+    rentabilidade_5a_min: float | None = None,
+    rentabilidade_anual_min: float | None = None,
 ) -> list[dict]:
     """
     Ordena pela nota (maior primeiro) e, no empate, pelo menor P/L.
@@ -50,6 +52,14 @@ def ranking_dividendos(
         if dy_min is not None and (base is None or base < dy_min):
             continue
         if recorrencia_min is not None and (r.recorrencia is None or r.recorrencia < recorrencia_min):
+            continue
+        if rentabilidade_5a_min is not None and (
+            r.rentabilidade_5a is None or r.rentabilidade_5a < rentabilidade_5a_min
+        ):
+            continue
+        if rentabilidade_anual_min is not None and (
+            r.rentabilidade_anual_5a is None or r.rentabilidade_anual_5a < rentabilidade_anual_min
+        ):
             continue
         selecionadas.append((r, base, nota_dy(base), nota_final(r)))
 

@@ -21,6 +21,8 @@ type SortKey =
   | "recorrencia"
   | "estabilidade"
   | "pagamentos_12m"
+  | "rentabilidade_5a"
+  | "rentabilidade_anual_5a"
   | "pl"
   | "pvpa"
   | "margem_seguranca"
@@ -33,6 +35,8 @@ const DEFAULT_FILTERS: DividendRankingFilters = {
   pl_max: null,
   dy_min: null,
   recorrencia_min: null,
+  rentabilidade_5a_min: null,
+  rentabilidade_anual_min: null,
 };
 
 // Ordenações rápidas; "Menor P/L" atende a busca por ações baratas dentro do ranking
@@ -41,6 +45,8 @@ const PRESETS: { label: string; key: SortKey; dir: SortDir }[] = [
   { label: "Menor P/L", key: "pl", dir: "asc" },
   { label: "Maior DY", key: "dy_base", dir: "desc" },
   { label: "Mais estável", key: "estabilidade", dir: "desc" },
+  { label: "Maior alta 5A", key: "rentabilidade_5a", dir: "desc" },
+  { label: "Maior média anual", key: "rentabilidade_anual_5a", dir: "desc" },
 ];
 
 function NumberFilter({
@@ -73,6 +79,11 @@ function NumberFilter({
   );
 }
 
+function pctColor(v: number | null): string | undefined {
+  if (v === null) return "#6b7280";
+  return v >= 0 ? "#4ade80" : "#f87171";
+}
+
 function ScoreBar({ value }: { value: number }) {
   const color = value >= 70 ? "bg-green-500" : value >= 40 ? "bg-yellow-500" : "bg-red-500";
   return (
@@ -89,7 +100,7 @@ function exportCSV(data: DividendRankingEntry[]) {
   const headers = [
     "Posição", "Ticker", "Empresa", "Setor", "Preço", "Nota", "DY base %", "DY 12M %",
     "Recorrência %", "Anos com pagamento", "Estabilidade", "Pagamentos 12M",
-    "P/L", "P/VPA", "Margem Graham %", "Aprovado Graham",
+    "Alta 5A %", "Média anual 5A %", "P/L", "P/VPA", "Margem Graham %", "Aprovado Graham",
   ];
   const rows = data.map((e) => [
     e.posicao,
@@ -104,6 +115,8 @@ function exportCSV(data: DividendRankingEntry[]) {
     e.anos_analisados ? `${e.anos_com_pagamento}/${e.anos_analisados}` : "",
     e.estabilidade ?? "",
     e.pagamentos_12m ?? "",
+    e.rentabilidade_5a ?? "",
+    e.rentabilidade_anual_5a ?? "",
     e.pl ?? "",
     e.pvpa ?? "",
     e.margem_seguranca ?? "",
@@ -203,7 +216,9 @@ export default function DividendRanking() {
           <strong className="text-gray-200">DY</strong> (DY médio de 5 anos, ou DY 12M se não houver 5 anos; 12% ou
           mais vale 100), <strong className="text-gray-200">recorrência</strong> (% dos últimos 10 anos completos com
           provento) e <strong className="text-gray-200">estabilidade</strong> (100 × (1 − variação dos proventos por
-          ação ano a ano)). No empate, vence o menor P/L.
+          ação ano a ano)). No empate, vence o menor P/L. <strong className="text-gray-200">Alta 5A</strong> e{" "}
+          <strong className="text-gray-200">média anual</strong> medem só a valorização do preço nos últimos 5 anos,
+          sem os proventos, e não entram na nota.
         </p>
       </div>
 
@@ -238,6 +253,18 @@ export default function DividendRanking() {
             value={filters.recorrencia_min}
             onChange={(v) => setFilters((f) => ({ ...f, recorrencia_min: v }))}
             description="100% = pagou em todos os últimos 10 anos"
+          />
+          <NumberFilter
+            label="Alta em 5 anos mínima (%)"
+            value={filters.rentabilidade_5a_min}
+            onChange={(v) => setFilters((f) => ({ ...f, rentabilidade_5a_min: v }))}
+            description="Quanto o preço subiu em 5 anos (sem proventos)"
+          />
+          <NumberFilter
+            label="Média anual mínima (%)"
+            value={filters.rentabilidade_anual_min}
+            onChange={(v) => setFilters((f) => ({ ...f, rentabilidade_anual_min: v }))}
+            description="Alta média por ano nos últimos 5 anos (composta)"
           />
 
           <div>
@@ -333,6 +360,12 @@ export default function DividendRanking() {
                       <th className={thClass} onClick={() => toggleSort("pagamentos_12m")}>
                         Pgtos 12M <SortIcon col="pagamentos_12m" />
                       </th>
+                      <th className={thClass} onClick={() => toggleSort("rentabilidade_5a")}>
+                        Alta 5A <SortIcon col="rentabilidade_5a" />
+                      </th>
+                      <th className={thClass} onClick={() => toggleSort("rentabilidade_anual_5a")}>
+                        Média anual <SortIcon col="rentabilidade_anual_5a" />
+                      </th>
                       <th className={thClass} onClick={() => toggleSort("pl")}>
                         P/L <SortIcon col="pl" />
                       </th>
@@ -373,6 +406,12 @@ export default function DividendRanking() {
                         </td>
                         <td className={tdClass}>{formatNumber(e.estabilidade)}</td>
                         <td className={tdClass}>{e.pagamentos_12m ?? "—"}</td>
+                        <td className={tdClass} style={{ color: pctColor(e.rentabilidade_5a) }}>
+                          {formatPercent(e.rentabilidade_5a)}
+                        </td>
+                        <td className={tdClass} style={{ color: pctColor(e.rentabilidade_anual_5a) }}>
+                          {formatPercent(e.rentabilidade_anual_5a)}
+                        </td>
                         <td className={tdClass}>{formatNumber(e.pl)}</td>
                         <td className={tdClass}>{formatNumber(e.pvpa)}</td>
                         <td className={tdClass} style={{
