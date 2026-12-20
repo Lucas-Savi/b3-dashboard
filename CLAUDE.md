@@ -74,9 +74,9 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 
 ### 6. Ranking de Dividendos (aba `/dividendos`)
 - Usa o cache do screener (`GET /api/ranking/dividendos`)
-- Nota 0–100 = média de: DY (DY 5A, ou DY 12M sem 5 anos; ≥ 12% = 100), recorrência (% dos últimos 10 anos completos com provento) e estabilidade (100 × (1 − CV dos proventos anuais por ação))
+- Nota 0–100 = média de: DY (DY 5A, ou DY 12M sem 5 anos; ≥ 12% = 100), recorrência (% dos últimos 10 anos completos com provento), estabilidade (100 × (1 − CV dos proventos anuais por ação)) e rentabilidade 5A (CAGR do preço; ≥ 15% a.a. = 100, queda = 0). Se o preço caiu em 5 anos, nota × 0,7
 - Abre filtrado pelas aprovadas por Graham; filtros de P/L máximo, DY mínimo e recorrência mínima; botões "Ordenar por" combináveis (vários marcados = média das posições em cada critério; empate = melhor nota). Empate na nota: menor P/L
-- Rentabilidade 5 anos (não entra na nota): alta do preço em 5 anos `(atual / 5 anos atrás − 1) × 100` e média anual composta (CAGR); só valorização, sem proventos. Filtros de mínimo para as duas
+- Rentabilidade 5 anos: alta do preço em 5 anos `(atual / 5 anos atrás − 1) × 100` e média anual composta (CAGR); só valorização, sem proventos. Filtros de mínimo para as duas
 
 ---
 

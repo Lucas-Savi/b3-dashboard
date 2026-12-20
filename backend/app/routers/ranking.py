@@ -39,6 +39,7 @@ def get_ranking_dividendos(
                 posicao=item["posicao"],
                 dy_base=item["dy_base"],
                 nota_dy=item["nota_dy"],
+                nota_rentabilidade=item["nota_rentabilidade"],
                 nota=item["nota"],
             )
         )
