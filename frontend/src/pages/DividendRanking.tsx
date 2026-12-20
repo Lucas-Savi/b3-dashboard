@@ -39,7 +39,7 @@ const DEFAULT_FILTERS: DividendRankingFilters = {
   rentabilidade_anual_min: null,
 };
 
-// Ordenações rápidas; "Menor P/L" atende a busca por ações baratas dentro do ranking
+// Critérios de ordenação; dá para marcar vários e combiná-los (ver rankCombinado)
 const PRESETS: { label: string; key: SortKey; dir: SortDir }[] = [
   { label: "Melhor nota", key: "posicao", dir: "asc" },
   { label: "Menor P/L", key: "pl", dir: "asc" },
@@ -48,6 +48,40 @@ const PRESETS: { label: string; key: SortKey; dir: SortDir }[] = [
   { label: "Maior alta 5A", key: "rentabilidade_5a", dir: "desc" },
   { label: "Maior média anual", key: "rentabilidade_anual_5a", dir: "desc" },
 ];
+
+// P/L negativo ou ausente vai para o fim ao buscar o menor P/L
+function invalido(key: SortKey, v: number | null): boolean {
+  return v === null || (key === "pl" && v <= 0);
+}
+
+function compara(key: SortKey, dir: SortDir, a: DividendRankingEntry, b: DividendRankingEntry): number {
+  const av = a[key];
+  const bv = b[key];
+  if (invalido(key, av)) return invalido(key, bv) ? 0 : 1;
+  if (invalido(key, bv)) return -1;
+  return dir === "asc" ? (av as number) - (bv as number) : (bv as number) - (av as number);
+}
+
+/**
+ * Com vários critérios marcados, cada ação recebe sua posição em cada critério
+ * (empates dividem a mesma posição; sem dado = última) e a ordem final é a média
+ * dessas posições. Empate na média: melhor nota do ranking.
+ */
+function rankCombinado(
+  entries: DividendRankingEntry[],
+  criterios: { key: SortKey; dir: SortDir }[],
+): Map<string, number> {
+  const soma = new Map<string, number>(entries.map((e) => [e.ticker, 0]));
+  for (const c of criterios) {
+    const ordenadas = [...entries].sort((a, b) => compara(c.key, c.dir, a, b));
+    let posicao = 0;
+    ordenadas.forEach((e, i) => {
+      if (i === 0 || compara(c.key, c.dir, ordenadas[i - 1], e) !== 0) posicao = i + 1;
+      soma.set(e.ticker, (soma.get(e.ticker) ?? 0) + posicao);
+    });
+  }
+  return new Map([...soma].map(([t, v]) => [t, v / criterios.length]));
+}
 
 function NumberFilter({
   label,
@@ -134,34 +168,49 @@ function exportCSV(data: DividendRankingEntry[]) {
 
 export default function DividendRanking() {
   const [filters, setFilters] = useState<DividendRankingFilters>(DEFAULT_FILTERS);
-  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "posicao", dir: "asc" });
+  // Clique no cabeçalho de uma coluna = ordenação simples; botões "Ordenar por" = critérios combináveis
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
+  const [criterios, setCriterios] = useState<string[]>([PRESETS[0].label]);
 
   const { data: status } = useScreenerStatus();
   const { data: entries = [], isLoading } = useDividendRanking(filters, status?.running ?? false);
   const refresh = useRefreshScreener();
 
+  const ativos = PRESETS.filter((p) => criterios.includes(p.label));
+  const combinado = sort === null && ativos.length > 1;
+
+  const mediaPosicoes = useMemo(
+    () => (combinado ? rankCombinado(entries, ativos) : new Map<string, number>()),
+    [entries, combinado, criterios],
+  );
+
   const sorted = useMemo(() => {
-    return [...entries].sort((a, b) => {
-      const av = a[sort.key];
-      const bv = b[sort.key];
-      // P/L negativo ou ausente vai para o fim ao buscar o menor P/L
-      const invalid = (v: number | null) => v === null || (sort.key === "pl" && v <= 0);
-      if (invalid(av)) return 1;
-      if (invalid(bv)) return -1;
-      return sort.dir === "asc" ? (av as number) - (bv as number) : (bv as number) - (av as number);
-    });
-  }, [entries, sort]);
+    if (sort) return [...entries].sort((a, b) => compara(sort.key, sort.dir, a, b));
+    if (combinado) {
+      return [...entries].sort(
+        (a, b) => (mediaPosicoes.get(a.ticker) ?? 0) - (mediaPosicoes.get(b.ticker) ?? 0) || a.posicao - b.posicao,
+      );
+    }
+    const unico = ativos[0] ?? PRESETS[0];
+    return [...entries].sort((a, b) => compara(unico.key, unico.dir, a, b) || a.posicao - b.posicao);
+  }, [entries, sort, combinado, criterios, mediaPosicoes]);
 
   function toggleSort(key: SortKey) {
     setSort((prev) =>
-      prev.key === key
+      prev?.key === key
         ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
         : { key, dir: key === "pl" || key === "pvpa" || key === "posicao" ? "asc" : "desc" }
     );
+    setCriterios([]);
+  }
+
+  function toggleCriterio(label: string) {
+    setSort(null);
+    setCriterios((prev) => (prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label]));
   }
 
   function SortIcon({ col }: { col: SortKey }) {
-    if (sort.key !== col) return <ChevronDown className="w-3 h-3 opacity-30 inline ml-1" />;
+    if (sort?.key !== col) return <ChevronDown className="w-3 h-3 opacity-30 inline ml-1" />;
     return sort.dir === "desc"
       ? <ChevronDown className="w-3 h-3 text-green-400 inline ml-1" />
       : <ChevronUp className="w-3 h-3 text-green-400 inline ml-1" />;
@@ -268,14 +317,18 @@ export default function DividendRanking() {
           />
 
           <div>
-            <p className="text-xs text-gray-400 mb-2">Ordenar por</p>
+            <p className="text-xs text-gray-400 mb-1">Ordenar por</p>
+            <p className="text-xs text-gray-600 mb-2">
+              Marque um ou mais. Com vários, vale a média das posições em cada critério.
+            </p>
             <div className="grid grid-cols-2 gap-2">
               {PRESETS.map((p) => (
                 <button
                   key={p.label}
-                  onClick={() => setSort({ key: p.key, dir: p.dir })}
+                  onClick={() => toggleCriterio(p.label)}
+                  aria-pressed={criterios.includes(p.label)}
                   className={`text-xs px-2 py-1.5 rounded border transition-colors ${
-                    sort.key === p.key && sort.dir === p.dir
+                    criterios.includes(p.label)
                       ? "bg-green-700 border-green-600 text-white"
                       : "border-gray-700 text-gray-400 hover:text-white"
                   }`}
@@ -287,7 +340,11 @@ export default function DividendRanking() {
           </div>
 
           <button
-            onClick={() => setFilters(DEFAULT_FILTERS)}
+            onClick={() => {
+              setFilters(DEFAULT_FILTERS);
+              setSort(null);
+              setCriterios([PRESETS[0].label]);
+            }}
             className="w-full text-xs text-gray-500 hover:text-gray-300 transition-colors py-1"
           >
             Restaurar filtros
@@ -340,6 +397,7 @@ export default function DividendRanking() {
                       <th className={thClass} onClick={() => toggleSort("posicao")}>
                         # <SortIcon col="posicao" />
                       </th>
+                      {combinado && <th className={thClass}>Pos. média</th>}
                       <th className={thClass}>Ticker</th>
                       <th className={`${thClass} hidden md:table-cell`}>Empresa</th>
                       <th className={thClass} onClick={() => toggleSort("nota")}>
@@ -385,6 +443,11 @@ export default function DividendRanking() {
                     {sorted.map((e) => (
                       <tr key={e.ticker} className="hover:bg-gray-800/50 transition-colors">
                         <td className={`${tdClass} text-gray-500`}>{e.posicao}</td>
+                        {combinado && (
+                          <td className={`${tdClass} text-white font-medium`}>
+                            {formatNumber(mediaPosicoes.get(e.ticker) ?? null, 1)}
+                          </td>
+                        )}
                         <td className={tdClass}>
                           <Link to={`/acao/${e.ticker}`} className="font-bold text-green-400 hover:text-green-300">
                             {e.ticker}
