@@ -261,13 +261,13 @@ export default function DividendRanking() {
       <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-sm text-gray-400 flex gap-3">
         <Info className="w-5 h-5 text-green-400 shrink-0 mt-0.5" />
         <p>
-          A <strong className="text-gray-200">nota</strong> (0 a 100) é a média de três partes:{" "}
+          A <strong className="text-gray-200">nota</strong> (0 a 100) é a média de quatro partes:{" "}
           <strong className="text-gray-200">DY</strong> (DY médio de 5 anos, ou DY 12M se não houver 5 anos; 12% ou
           mais vale 100), <strong className="text-gray-200">recorrência</strong> (% dos últimos 10 anos completos com
-          provento) e <strong className="text-gray-200">estabilidade</strong> (100 × (1 − variação dos proventos por
-          ação ano a ano)). No empate, vence o menor P/L. <strong className="text-gray-200">Alta 5A</strong> e{" "}
-          <strong className="text-gray-200">média anual</strong> medem só a valorização do preço nos últimos 5 anos,
-          sem os proventos, e não entram na nota.
+          provento), <strong className="text-gray-200">estabilidade</strong> (100 × (1 − variação dos proventos por
+          ação ano a ano)) e <strong className="text-gray-200">rentabilidade 5A</strong> (média anual de alta do
+          preço; 15% a.a. ou mais vale 100, queda vale 0). Ações cujo preço <strong className="text-red-400">caiu
+          nos últimos 5 anos</strong> têm a nota multiplicada por 0,7. No empate, vence o menor P/L.
         </p>
       </div>
 

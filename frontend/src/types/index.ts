@@ -95,6 +95,7 @@ export interface DividendRankingEntry extends ScreenerEntry {
   posicao: number;
   dy_base: number | null;
   nota_dy: number;
+  nota_rentabilidade: number;
   nota: number;
 }
 
