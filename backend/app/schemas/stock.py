@@ -50,6 +50,11 @@ class DividendsResponse(BaseModel):
     dy_medio: float | None = Field(None, description="Média do DY anual de todo o histórico disponível")
     anos_historico: int = 0
     historico: list[DividendYearResponse] = []
+    recorrencia: float | None = Field(None, description="% dos últimos 10 anos completos com provento")
+    estabilidade: float | None = Field(None, description="0–100: 100 × (1 − CV dos proventos anuais por ação)")
+    anos_com_pagamento: int = 0
+    anos_analisados: int = 0
+    pagamentos_12m: int = 0
 
 
 class ScreenerFilters(BaseModel):
@@ -79,6 +84,11 @@ class ScreenerEntryResponse(BaseModel):
     dy_5a: float | None = None
     dy_10a: float | None = None
     dy_medio: float | None = None
+    recorrencia: float | None = None
+    estabilidade: float | None = None
+    anos_com_pagamento: int | None = None
+    anos_analisados: int | None = None
+    pagamentos_12m: int | None = None
     aprovado_graham: bool
     updated_at: str | None
 
@@ -94,3 +104,10 @@ class ScreenerStatusResponse(BaseModel):
     errors: int
     cached_count: int
     last_updated: str | None = None
+
+
+class DividendRankingEntry(ScreenerEntryResponse):
+    posicao: int
+    dy_base: float | None = Field(None, description="DY usado no ranking: DY 5A, ou DY 12M se não houver 5 anos")
+    nota_dy: float = Field(description="0–100: DY base / 12% (limitado a 100)")
+    nota: float = Field(description="Média de nota_dy, recorrência e estabilidade")

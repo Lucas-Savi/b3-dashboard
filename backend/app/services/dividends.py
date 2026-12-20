@@ -2,6 +2,9 @@ from datetime import datetime
 
 import pandas as pd
 
+# Janela usada para recorrência e estabilidade dos pagamentos
+JANELA_ANOS = 10
+
 
 def _media_anos(anuais: dict[int, float], anos: list[int]) -> float | None:
     if not anos or any(a not in anuais for a in anos):
@@ -46,6 +49,10 @@ def calcular_dividend_yield(
     anos_completos = sorted(anuais)
     ultimo = hoje.year - 1
 
+    # Recorrência e estabilidade: últimos 10 anos completos com cotação
+    janela = [a for a in anos_completos if a > ultimo - JANELA_ANOS]
+    proventos_ano = [float(por_ano.get(a, 0.0)) for a in janela]
+
     return {
         "dy_12m": dy_12m,
         "dy_5a": _media_anos(anuais, list(range(ultimo - 4, ultimo + 1))),
@@ -53,4 +60,33 @@ def calcular_dividend_yield(
         "dy_medio": _media_anos(anuais, anos_completos),
         "anos_historico": len(anos_completos),
         "historico": [{"ano": a, "dy": anuais[a]} for a in anos_completos],
+        "anos_com_pagamento": sum(1 for v in proventos_ano if v > 0),
+        "anos_analisados": len(janela),
+        "recorrencia": calcular_recorrencia(proventos_ano),
+        "estabilidade": calcular_estabilidade(proventos_ano),
+        "pagamentos_12m": int(len(ultimos_12m[ultimos_12m > 0])),
     }
+
+
+def calcular_recorrencia(proventos_ano: list[float]) -> float | None:
+    """% dos anos analisados em que a empresa pagou algum provento."""
+    if not proventos_ano:
+        return None
+    return round(sum(1 for v in proventos_ano if v > 0) / len(proventos_ano) * 100, 2)
+
+
+def calcular_estabilidade(proventos_ano: list[float]) -> float | None:
+    """
+    0 a 100, a partir do coeficiente de variação (desvio padrão / média) dos
+    proventos por ação de cada ano: 100 × (1 − CV), limitado a [0, 100].
+    Usa R$ por ação, e não o DY, para que a oscilação do preço não conte.
+    Anos sem pagamento entram como zero e derrubam a nota. Pede 3 anos ou mais.
+    """
+    if len(proventos_ano) < 3:
+        return None
+    serie = pd.Series(proventos_ano)
+    media = serie.mean()
+    if media <= 0:
+        return 0.0
+    cv = serie.std(ddof=0) / media
+    return round(max(0.0, min(100.0, (1 - cv) * 100)), 2)

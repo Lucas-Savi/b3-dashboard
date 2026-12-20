@@ -49,6 +49,24 @@ export default function DividendYieldPanel({ ticker }: { ticker: string }) {
               ok={null}
               description={`Média do DY anual de todo o histórico (${data.anos_historico} anos)`}
             />
+            <GrahamBadge
+              label="Recorrência"
+              value={formatPercent(data.recorrencia)}
+              ok={data.recorrencia !== null ? data.recorrencia >= 80 : null}
+              description={`Pagou em ${data.anos_com_pagamento} de ${data.anos_analisados} anos completos (últimos 10)`}
+            />
+            <GrahamBadge
+              label="Estabilidade"
+              value={data.estabilidade !== null ? data.estabilidade.toFixed(2) : "—"}
+              ok={data.estabilidade !== null ? data.estabilidade >= 60 : null}
+              description="0 a 100: quanto menos o provento por ação varia de um ano para outro, maior"
+            />
+            <GrahamBadge
+              label="Pagamentos 12M"
+              value={String(data.pagamentos_12m)}
+              ok={null}
+              description="Quantidade de proventos nos últimos 12 meses"
+            />
           </div>
 
           {data.historico.length > 0 && (
