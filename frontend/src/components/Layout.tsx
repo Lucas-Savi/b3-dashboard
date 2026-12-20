@@ -42,6 +42,9 @@ export default function Layout() {
             <Link to="/" className="hover:text-white transition-colors">Início</Link>
             <Link to="/screener" className="hover:text-white transition-colors">Screener</Link>
             <Link to="/dividendos" className="hover:text-white transition-colors">Dividendos</Link>
+            <Link to="/investidor-inteligente" className="hover:text-white transition-colors">
+              Investidor Inteligente
+            </Link>
           </nav>
         </div>
       </header>

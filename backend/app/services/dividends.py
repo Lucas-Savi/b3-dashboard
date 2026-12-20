@@ -65,7 +65,18 @@ def calcular_dividend_yield(
         "recorrencia": calcular_recorrencia(proventos_ano),
         "estabilidade": calcular_estabilidade(proventos_ano),
         "pagamentos_12m": int(len(ultimos_12m[ultimos_12m > 0])),
+        "anos_dividendos_seguidos": calcular_anos_seguidos(por_ano, ultimo),
     }
+
+
+def calcular_anos_seguidos(por_ano: pd.Series, ultimo: int) -> int:
+    """Anos completos seguidos com provento, contando para trás a partir do último ano completo."""
+    anos = 0
+    ano = ultimo
+    while float(por_ano.get(ano, 0.0)) > 0:
+        anos += 1
+        ano -= 1
+    return anos
 
 
 def calcular_recorrencia(proventos_ano: list[float]) -> float | None:

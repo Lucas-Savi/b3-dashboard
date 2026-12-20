@@ -4,6 +4,7 @@ from functools import partial
 import yfinance as yf
 
 from app.services.dividends import calcular_dividend_yield
+from app.services.investidor_inteligente import extrair_demonstrativos
 from app.services.rentabilidade import calcular_rentabilidade
 
 
@@ -32,6 +33,8 @@ def _fetch_fundamentals(ticker: str) -> dict:
         "liquidez_corrente": info.get("currentRatio"),
         # yfinance retorna debtToEquity como percentual (ex: 150 = ratio 1.5)
         "divida_patrimonio": round(raw_dte / 100, 4) if raw_dte is not None else None,
+        # Moeda dos demonstrativos (algumas empresas da B3 reportam em dólar)
+        "financial_currency": info.get("financialCurrency"),
     }
 
 
@@ -83,3 +86,28 @@ def _fetch_dividends(ticker: str) -> dict:
 async def get_dividends(ticker: str) -> dict:
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, partial(_fetch_dividends, ticker))
+
+
+def _fetch_demonstrativos(ticker: str, vpa: float | None, cambio: float) -> dict:
+    yf_ticker = yf.Ticker(f"{ticker}.SA")
+    return extrair_demonstrativos(yf_ticker.income_stmt, yf_ticker.balance_sheet, vpa, cambio)
+
+
+async def get_demonstrativos(ticker: str, vpa: float | None = None, cambio: float = 1.0) -> dict:
+    """DRE e balanço anuais (4 a 5 anos), convertidos para R$ pelo câmbio informado."""
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, partial(_fetch_demonstrativos, ticker, vpa, cambio))
+
+
+def _fetch_cambio(moeda: str) -> float | None:
+    try:
+        preco = yf.Ticker(f"{moeda}BRL=X").fast_info.last_price
+    except Exception:
+        return None
+    return float(preco) if preco else None
+
+
+async def get_cambio(moeda: str) -> float | None:
+    """Quantos reais vale 1 unidade da moeda (ex.: USD)."""
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, partial(_fetch_cambio, moeda))

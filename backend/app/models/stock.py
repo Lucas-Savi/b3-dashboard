@@ -62,4 +62,16 @@ class ScreenerEntry(Base):
     rentabilidade_5a: Mapped[float | None] = mapped_column(Float)        # % de alta do preço em 5 anos
     rentabilidade_anual_5a: Mapped[float | None] = mapped_column(Float)  # média anual composta (CAGR) em 5 anos
     aprovado_graham: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Dados para a aba "O Investidor Inteligente" (balanço e DRE anuais do Yahoo, em R$)
+    anos_dividendos_seguidos: Mapped[int | None] = mapped_column(Integer)  # anos completos seguidos com provento
+    receita: Mapped[float | None] = mapped_column(Float)
+    ativo_total: Mapped[float | None] = mapped_column(Float)
+    ativo_circulante: Mapped[float | None] = mapped_column(Float)
+    passivo_circulante: Mapped[float | None] = mapped_column(Float)
+    passivo_total: Mapped[float | None] = mapped_column(Float)
+    divida_longo_prazo: Mapped[float | None] = mapped_column(Float)
+    patrimonio_liquido: Mapped[float | None] = mapped_column(Float)
+    patrimonio_tangivel: Mapped[float | None] = mapped_column(Float)
+    acoes: Mapped[float | None] = mapped_column(Float)
+    lucros_json: Mapped[str | None] = mapped_column(Text)  # [{ano, lucro, lpa}] do mais antigo ao mais recente
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

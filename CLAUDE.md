@@ -78,6 +78,13 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 - Abre filtrado pelas aprovadas por Graham; filtros de P/L máximo, DY mínimo e recorrência mínima; botões "Ordenar por" combináveis (vários marcados = média das posições em cada critério; empate = melhor nota). Empate na nota: menor P/L
 - Rentabilidade 5 anos: alta do preço em 5 anos `(atual / 5 anos atrás − 1) × 100` e média anual composta (CAGR); só valorização, sem proventos. Filtros de mínimo para as duas
 
+### 7. O Investidor Inteligente (aba `/investidor-inteligente`)
+- Seleção pelos critérios do livro de Graham (ed. 1973), sobre o cache do screener (`GET /api/investidor-inteligente/?perfil=`)
+- **Defensivo** (cap. 14): receita ≥ R$ 4 bi (ajustável; utilities: ativos ≥ metade), liquidez ≥ 2 e dívida LP ≤ capital de giro (utilities: dívida LP ≤ 2× PL; bancos: não se aplica), lucro positivo em todos os anos, dividendos há 20 anos seguidos, crescimento do LPA ≥ 2,92% a.a. (= +1/3 em 10 anos, médias suavizadas), P/L sobre LPA médio de 3 anos ≤ 15, P/VPA ≤ 1,5 ou P/L × P/VPA ≤ 22,5
+- **Empreendedor** (cap. 15): liquidez ≥ 1,5 e dívida LP ≤ 110% do capital de giro, sem prejuízo em 5 anos, paga dividendo, LPA atual > LPA do início, preço < 120% do VPA tangível
+- **Net-nets**: preço ≤ 2/3 do NCAV por ação ((ativo circulante − passivo total) / ações)
+- Balanço e DRE anuais do Yahoo (só 4–5 anos), convertidos para R$ quando a empresa reporta em outra moeda. Sem dado = não atende; não se aplica = fora da conta
+
 ---
 
 ## Estrutura de Pastas

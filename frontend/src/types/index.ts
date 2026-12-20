@@ -130,3 +130,46 @@ export interface ScreenerFilters {
   margem_min: number | null;
   apenas_aprovados: boolean;
 }
+
+// Aba "O Investidor Inteligente"
+export type PerfilGraham = "defensivo" | "empreendedor" | "netnet";
+export type StatusCriterio = "ok" | "falha" | "sem_dado" | "na";
+
+export interface CriterioLivro {
+  id: string;
+  nome: string;
+  regra: string;
+  status: StatusCriterio;
+  detalhe: string;
+}
+
+export interface LucroAno {
+  ano: number;
+  lucro: number | null;
+  lpa: number | null;
+}
+
+export interface InvestidorInteligenteEntry {
+  posicao: number;
+  ticker: string;
+  company_name: string | null;
+  sector: string | null;
+  price: number | null;
+  pl: number | null;
+  pvpa: number | null;
+  dy_12m: number | null;
+  receita: number | null;
+  liquidez: number | null;
+  lpa_medio_3a: number | null;
+  pl_medio_3a: number | null;
+  crescimento_lpa_anual: number | null;
+  vpa_tangivel: number | null;
+  ncav_acao: number | null;
+  anos_dividendos_seguidos: number | null;
+  lucros: LucroAno[];
+  criterios: CriterioLivro[];
+  atendidos: number;
+  aplicaveis: number;
+  aprovado: boolean;
+  updated_at: string | null;
+}

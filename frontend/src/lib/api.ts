@@ -5,6 +5,8 @@ import type {
   FundamentalsResponse,
   GrahamResponse,
   HistoryPoint,
+  InvestidorInteligenteEntry,
+  PerfilGraham,
   QuoteResponse,
   ScreenerEntry,
   ScreenerFilters,
@@ -53,6 +55,11 @@ export const api = {
     }
     return get<DividendRankingEntry[]>(`/ranking/dividendos?${params.toString()}`);
   },
+
+  getInvestidorInteligente: (perfil: PerfilGraham, receitaMin: number) =>
+    get<InvestidorInteligenteEntry[]>(
+      `/investidor-inteligente/?perfil=${perfil}&receita_min=${receitaMin}`,
+    ),
 
   getScreenerStatus: () =>
     get<ScreenerStatus>("/screener/status"),

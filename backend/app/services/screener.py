@@ -72,6 +72,16 @@ async def refresh_all(db: Session) -> None:
     _status["total"] = len(universe)
 
     sem = asyncio.Semaphore(5)
+    cambios: dict[str, float | None] = {"BRL": 1.0}
+
+    async def cambio_para_brl(moeda: str | None) -> float | None:
+        moeda = moeda or "BRL"
+        if moeda not in cambios:
+            try:
+                cambios[moeda] = await yfinance_service.get_cambio(moeda)
+            except Exception:
+                cambios[moeda] = None
+        return cambios[moeda]
 
     async def fetch_and_save(item: dict) -> None:
         ticker = item["ticker"]
@@ -96,6 +106,15 @@ async def refresh_all(db: Session) -> None:
                 divida = (f or {}).get("divida_patrimonio")
 
                 resultado = graham_svc.avaliar_graham(price, lpa, vpa, pl, pvpa, liquidez, divida)
+
+                # Balanço e DRE para a aba "O Investidor Inteligente"; sem câmbio, fica sem esses dados
+                demonstrativos: dict = {}
+                cambio = await cambio_para_brl((f or {}).get("financial_currency"))
+                if cambio:
+                    try:
+                        demonstrativos = await yfinance_service.get_demonstrativos(ticker, vpa, cambio)
+                    except Exception:
+                        demonstrativos = {}
 
                 company_name = (f or {}).get("company_name") or item.get("name")
                 sector = (f or {}).get("sector") or item.get("sector")
@@ -129,6 +148,12 @@ async def refresh_all(db: Session) -> None:
                 entry.rentabilidade_5a = d.get("rentabilidade_5a")
                 entry.rentabilidade_anual_5a = d.get("rentabilidade_anual_5a")
                 entry.aprovado_graham = resultado["aprovado_graham"]
+                entry.anos_dividendos_seguidos = d.get("anos_dividendos_seguidos")
+                for campo in (
+                    "receita", "ativo_total", "ativo_circulante", "passivo_circulante", "passivo_total",
+                    "divida_longo_prazo", "patrimonio_liquido", "patrimonio_tangivel", "acoes", "lucros_json",
+                ):
+                    setattr(entry, campo, demonstrativos.get(campo))
                 entry.updated_at = datetime.utcnow()
 
                 db.commit()
