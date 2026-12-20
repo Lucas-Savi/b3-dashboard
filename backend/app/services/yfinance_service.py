@@ -4,6 +4,7 @@ from functools import partial
 import yfinance as yf
 
 from app.services.dividends import calcular_dividend_yield
+from app.services.rentabilidade import calcular_rentabilidade
 
 
 def _fetch_fundamentals(ticker: str) -> dict:
@@ -69,12 +70,14 @@ def _fetch_dividends(ticker: str) -> dict:
     # na mesma base dos proventos retornados por .dividends
     hist = yf_ticker.history(period="max", interval="1mo", auto_adjust=False)
     if hist.empty:
-        return calcular_dividend_yield(yf_ticker.dividends, {}, None) | {"price": None}
+        return calcular_dividend_yield(yf_ticker.dividends, {}, None) | {
+            "price": None, "rentabilidade_5a": None, "rentabilidade_anual_5a": None,
+        }
     closes = hist["Close"].dropna()
     fechamentos_anuais = {int(ano): float(v) for ano, v in closes.groupby(closes.index.year).last().items()}
     preco_atual = float(closes.iloc[-1])
     resultado = calcular_dividend_yield(yf_ticker.dividends, fechamentos_anuais, preco_atual)
-    return resultado | {"price": round(preco_atual, 2)}
+    return resultado | calcular_rentabilidade(closes) | {"price": round(preco_atual, 2)}
 
 
 async def get_dividends(ticker: str) -> dict:

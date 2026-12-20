@@ -126,6 +126,8 @@ async def refresh_all(db: Session) -> None:
                 entry.anos_com_pagamento = d.get("anos_com_pagamento")
                 entry.anos_analisados = d.get("anos_analisados")
                 entry.pagamentos_12m = d.get("pagamentos_12m")
+                entry.rentabilidade_5a = d.get("rentabilidade_5a")
+                entry.rentabilidade_anual_5a = d.get("rentabilidade_anual_5a")
                 entry.aprovado_graham = resultado["aprovado_graham"]
                 entry.updated_at = datetime.utcnow()
 

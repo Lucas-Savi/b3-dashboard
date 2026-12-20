@@ -58,6 +58,8 @@ export interface DividendsResponse {
   anos_com_pagamento: number;
   anos_analisados: number;
   pagamentos_12m: number;
+  rentabilidade_5a: number | null;
+  rentabilidade_anual_5a: number | null;
 }
 
 export interface ScreenerEntry {
@@ -83,6 +85,8 @@ export interface ScreenerEntry {
   anos_com_pagamento: number | null;
   anos_analisados: number | null;
   pagamentos_12m: number | null;
+  rentabilidade_5a: number | null;
+  rentabilidade_anual_5a: number | null;
   aprovado_graham: boolean;
   updated_at: string | null;
 }
@@ -100,6 +104,8 @@ export interface DividendRankingFilters {
   pl_max: number | null;
   dy_min: number | null;
   recorrencia_min: number | null;
+  rentabilidade_5a_min: number | null;
+  rentabilidade_anual_min: number | null;
 }
 
 export interface ScreenerStatus {

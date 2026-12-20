@@ -55,6 +55,8 @@ class DividendsResponse(BaseModel):
     anos_com_pagamento: int = 0
     anos_analisados: int = 0
     pagamentos_12m: int = 0
+    rentabilidade_5a: float | None = Field(None, description="% de alta do preço nos últimos 5 anos (sem proventos)")
+    rentabilidade_anual_5a: float | None = Field(None, description="Média anual composta (CAGR) da alta do preço em 5 anos")
 
 
 class ScreenerFilters(BaseModel):
@@ -89,6 +91,8 @@ class ScreenerEntryResponse(BaseModel):
     anos_com_pagamento: int | None = None
     anos_analisados: int | None = None
     pagamentos_12m: int | None = None
+    rentabilidade_5a: float | None = None
+    rentabilidade_anual_5a: float | None = None
     aprovado_graham: bool
     updated_at: str | None
 
