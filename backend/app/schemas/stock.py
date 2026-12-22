@@ -159,3 +159,72 @@ class InvestidorInteligenteEntry(BaseModel):
     aplicaveis: int
     aprovado: bool
     updated_at: str | None = None
+
+
+class CorrelacaoStatusResponse(BaseModel):
+    running: bool
+    started_at: str | None = None
+    finished_at: str | None = None
+    processed: int = 0
+    total: int = 0
+    errors: int = 0
+    cached_count: int = 0
+    last_updated: str | None = None
+
+
+class ComposicaoSetor(BaseModel):
+    setor: str
+    tickers: list[str]
+    sem_dado: list[str]
+    inicio: str | None = None
+
+
+class CorrelacaoSetor(BaseModel):
+    setor: str
+    correlacao: float | None = Field(None, description="Pearson, de −1 a +1")
+    beta: float | None = Field(None, description="Quanto o setor anda, em média, quando o base anda 1%")
+    r2: float | None = None
+    media_quando_sobe: float | None = Field(None, description="Retorno médio (%) do setor quando o base sobe")
+    media_quando_cai: float | None = Field(None, description="Retorno médio (%) do setor quando o base cai")
+    media_base_sobe: float | None = None
+    media_base_cai: float | None = None
+    mesma_direcao: float | None = Field(None, description="% dos períodos em que os dois andaram juntos")
+    correlacao_sem_mercado: float | None = Field(None, description="Correlação depois de tirar o efeito do Ibovespa")
+    correlacao_defasada: float | None = Field(None, description="Base no período t contra o setor em t+1")
+    periodos: int
+    inicio: str
+    fim: str
+
+
+class CorrelacaoResponse(BaseModel):
+    base: str
+    frequencia: Literal["diaria", "semanal", "mensal"]
+    anos: float | None = None
+    resultados: list[CorrelacaoSetor]
+
+
+class MatrizCorrelacaoResponse(BaseModel):
+    setores: list[str]
+    valores: list[list[float | None]]
+
+
+class PontoMovel(BaseModel):
+    data: str
+    correlacao: float | None
+
+
+class PontoDispersao(BaseModel):
+    data: str
+    x: float | None
+    y: float | None
+
+
+class ParCorrelacaoResponse(BaseModel):
+    base: str
+    alvo: str
+    frequencia: str
+    janela_movel: int
+    beta: float | None = None
+    alfa: float | None = None
+    movel: list[PontoMovel]
+    pontos: list[PontoDispersao]

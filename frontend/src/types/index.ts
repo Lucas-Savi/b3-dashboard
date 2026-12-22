@@ -173,3 +173,65 @@ export interface InvestidorInteligenteEntry {
   aprovado: boolean;
   updated_at: string | null;
 }
+
+// ---------------------------------------------------------------- Correlação de setores
+
+export type FrequenciaCorrelacao = "diaria" | "semanal" | "mensal";
+
+export interface CorrelacaoStatus {
+  running: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  processed: number;
+  total: number;
+  errors: number;
+  cached_count: number;
+  last_updated: string | null;
+}
+
+export interface ComposicaoSetor {
+  setor: string;
+  tickers: string[];
+  sem_dado: string[];
+  inicio: string | null;
+}
+
+export interface CorrelacaoSetor {
+  setor: string;
+  correlacao: number | null;
+  beta: number | null;
+  r2: number | null;
+  media_quando_sobe: number | null;
+  media_quando_cai: number | null;
+  media_base_sobe: number | null;
+  media_base_cai: number | null;
+  mesma_direcao: number | null;
+  correlacao_sem_mercado: number | null;
+  correlacao_defasada: number | null;
+  periodos: number;
+  inicio: string;
+  fim: string;
+}
+
+export interface CorrelacaoResponse {
+  base: string;
+  frequencia: FrequenciaCorrelacao;
+  anos: number | null;
+  resultados: CorrelacaoSetor[];
+}
+
+export interface MatrizCorrelacao {
+  setores: string[];
+  valores: (number | null)[][];
+}
+
+export interface ParCorrelacao {
+  base: string;
+  alvo: string;
+  frequencia: FrequenciaCorrelacao;
+  janela_movel: number;
+  beta: number | null;
+  alfa: number | null;
+  movel: { data: string; correlacao: number | null }[];
+  pontos: { data: string; x: number | null; y: number | null }[];
+}

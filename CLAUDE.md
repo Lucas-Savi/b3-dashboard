@@ -85,6 +85,12 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 - **Net-nets**: preço ≤ 2/3 do NCAV por ação ((ativo circulante − passivo total) / ações)
 - Balanço e DRE anuais do Yahoo (só 4–5 anos), convertidos para R$ quando a empresa reporta em outra moeda. Sem dado = não atende; não se aplica = fora da conta
 
+### 8. Correlação de setores (aba `/correlacao`, menu "Setores")
+- Histórico diário ajustado do Yahoo (desde 2000) das ações de cada setor em `backend/app/services/setores.py` + Ibovespa, cacheado na tabela `historico_preco` (`POST /api/correlacao/refresh`)
+- Índice do setor = média simples dos retornos diários das ações com cotação no dia; trechos de preço parado (ticker antigo repetido) e saltos > +100% / < −80% ficam de fora
+- Por setor base (`GET /api/correlacao/?base=&frequencia=diaria|semanal|mensal&anos=`): correlação, beta (efeito em % para cada 1% do base), média quando o base sobe/cai, % mesma direção, correlação sem o efeito do Ibovespa (resíduos) e defasada (período seguinte)
+- Matriz de todos os setores (`/matriz`) e detalhe do par (`/par`: correlação móvel + dispersão)
+
 ---
 
 ## Estrutura de Pastas

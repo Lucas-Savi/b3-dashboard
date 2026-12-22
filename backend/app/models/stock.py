@@ -75,3 +75,14 @@ class ScreenerEntry(Base):
     acoes: Mapped[float | None] = mapped_column(Float)
     lucros_json: Mapped[str | None] = mapped_column(Text)  # [{ano, lucro, lpa}] do mais antigo ao mais recente
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HistoricoPreco(Base):
+    """Fechamentos diários ajustados (Yahoo, desde o início) para a aba "Correlação de setores"."""
+
+    __tablename__ = "historico_preco"
+
+    ticker: Mapped[str] = mapped_column(String(20), primary_key=True, index=True)
+    fechamentos_json: Mapped[str | None] = mapped_column(Text)  # {"AAAA-MM-DD": fechamento}
+    inicio: Mapped[str | None] = mapped_column(String(10))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

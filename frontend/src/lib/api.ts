@@ -1,4 +1,10 @@
 import type {
+  ComposicaoSetor,
+  CorrelacaoResponse,
+  CorrelacaoStatus,
+  FrequenciaCorrelacao,
+  MatrizCorrelacao,
+  ParCorrelacao,
   DividendRankingEntry,
   DividendRankingFilters,
   DividendsResponse,
@@ -66,4 +72,30 @@ export const api = {
 
   triggerScreenerRefresh: () =>
     fetch("/api/screener/refresh", { method: "POST" }).then((r) => r.json()),
+
+  getCorrelacaoStatus: () =>
+    get<CorrelacaoStatus>("/correlacao/status"),
+
+  triggerCorrelacaoRefresh: () =>
+    fetch("/api/correlacao/refresh", { method: "POST" }).then((r) => r.json()),
+
+  getSetores: () =>
+    get<ComposicaoSetor[]>("/correlacao/setores"),
+
+  getCorrelacao: (base: string, frequencia: FrequenciaCorrelacao, anos: number | null) =>
+    get<CorrelacaoResponse>(`/correlacao/?${paramsCorrelacao({ base, frequencia, anos })}`),
+
+  getMatrizCorrelacao: (frequencia: FrequenciaCorrelacao, anos: number | null) =>
+    get<MatrizCorrelacao>(`/correlacao/matriz?${paramsCorrelacao({ frequencia, anos })}`),
+
+  getParCorrelacao: (base: string, alvo: string, frequencia: FrequenciaCorrelacao, anos: number | null) =>
+    get<ParCorrelacao>(`/correlacao/par?${paramsCorrelacao({ base, alvo, frequencia, anos })}`),
 };
+
+function paramsCorrelacao(valores: Record<string, string | number | null>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(valores)) {
+    if (value !== null) params.set(key, String(value));
+  }
+  return params.toString();
+}
