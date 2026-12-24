@@ -74,6 +74,8 @@ class ScreenerEntry(Base):
     patrimonio_tangivel: Mapped[float | None] = mapped_column(Float)
     acoes: Mapped[float | None] = mapped_column(Float)
     lucros_json: Mapped[str | None] = mapped_column(Text)  # [{ano, lucro, lpa}] do mais antigo ao mais recente
+    # Aba "Retorno real": [{ano, valorizacao, dividendos}] em %, por ano-calendário completo
+    retornos_json: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -85,4 +87,15 @@ class HistoricoPreco(Base):
     ticker: Mapped[str] = mapped_column(String(20), primary_key=True, index=True)
     fechamentos_json: Mapped[str | None] = mapped_column(Text)  # {"AAAA-MM-DD": fechamento}
     inicio: Mapped[str | None] = mapped_column(String(10))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class InflacaoCache(Base):
+    """Inflação anual (IPCA) baixada do Banco Central, para a aba "Retorno real"."""
+
+    __tablename__ = "inflacao_cache"
+
+    indice: Mapped[str] = mapped_column(String(20), primary_key=True)
+    anuais_json: Mapped[str | None] = mapped_column(Text)  # {"AAAA": IPCA %}
+    fonte: Mapped[str | None] = mapped_column(String(100))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
