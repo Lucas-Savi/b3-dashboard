@@ -228,3 +228,48 @@ class ParCorrelacaoResponse(BaseModel):
     alfa: float | None = None
     movel: list[PontoMovel]
     pontos: list[PontoDispersao]
+
+
+class RetornoRealAno(BaseModel):
+    ano: int
+    valorizacao: float = Field(description="% de alta do preço no ano (sem proventos)")
+    dividendos: float = Field(description="Proventos pagos no ano / preço no fim do ano anterior, em %")
+    total: float = Field(description="valorizacao + dividendos")
+    ipca: float = Field(description="IPCA do ano, em %")
+    real: float = Field(description="(1 + total) / (1 + IPCA) − 1, em %")
+
+
+class RetornoRealEntry(BaseModel):
+    posicao: int
+    ticker: str
+    company_name: str | None
+    sector: str | None
+    price: float | None
+    pl: float | None
+    pvpa: float | None
+    aprovado_graham: bool
+    anos: int
+    ano_inicio: int
+    ano_fim: int
+    valorizacao_anual: float = Field(description="Média anual composta da alta do preço, em %")
+    dividendos_anual: float = Field(description="Retorno total a.a. − valorização a.a.: o que os proventos somaram por ano")
+    retorno_total_anual: float = Field(description="Média anual composta de preço + proventos (reinvestidos), em %")
+    inflacao_anual: float = Field(description="Média anual composta do IPCA no mesmo período, em %")
+    retorno_real_anual: float = Field(description="(1 + total a.a.) / (1 + inflação a.a.) − 1, em %")
+    retorno_total_acumulado: float
+    retorno_real_acumulado: float
+    historico: list[RetornoRealAno]
+
+
+class InflacaoAno(BaseModel):
+    ano: int
+    ipca: float
+
+
+class RetornoRealResponse(BaseModel):
+    anos: int
+    ultimo_ano: int
+    fonte_inflacao: str
+    com_historico: int = Field(description="Ações do cache com retornos anuais (0 = cache de antes desta aba)")
+    inflacao: list[InflacaoAno]
+    itens: list[RetornoRealEntry]

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -149,6 +150,7 @@ async def refresh_all(db: Session) -> None:
                 entry.rentabilidade_anual_5a = d.get("rentabilidade_anual_5a")
                 entry.aprovado_graham = resultado["aprovado_graham"]
                 entry.anos_dividendos_seguidos = d.get("anos_dividendos_seguidos")
+                entry.retornos_json = json.dumps(d["retornos_anuais"]) if d.get("retornos_anuais") else None
                 for campo in (
                     "receita", "ativo_total", "ativo_circulante", "passivo_circulante", "passivo_total",
                     "divida_longo_prazo", "patrimonio_liquido", "patrimonio_tangivel", "acoes", "lucros_json",

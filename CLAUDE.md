@@ -91,6 +91,13 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 - Por setor base (`GET /api/correlacao/?base=&frequencia=diaria|semanal|mensal&anos=`): correlação, beta (efeito em % para cada 1% do base), média quando o base sobe/cai, % mesma direção, correlação sem o efeito do Ibovespa (resíduos) e defasada (período seguinte)
 - Matriz de todos os setores (`/matriz`) e detalhe do par (`/par`: correlação móvel + dispersão)
 
+### 9. Retorno real (aba `/retorno-real`)
+- Usa o cache do screener (`GET /api/ranking/retorno-real?anos=10`): retornos por ano-calendário completo guardados em `screener_entry.retornos_json` (fechamentos mensais só ajustados por desdobramentos + proventos do Yahoo)
+- Por ano: valorização = fechamento do ano / do ano anterior − 1; dividendos = proventos do ano / fechamento do ano anterior; total = soma; real = (1 + total) / (1 + IPCA) − 1
+- No período (últimos N anos completos): médias anuais compostas, proventos reinvestidos no fim de cada ano; "dividendos a.a." = total a.a. − valorização a.a.; real a.a. = (1 + total a.a.) / (1 + IPCA a.a.) − 1 (Fisher, divide em vez de subtrair)
+- IPCA anual: SGS 433 do Banco Central (mensal, acumulado nos 12 meses), cache de 24 h na tabela `inflacao_cache`; sem o BC, tabela fixa do IBGE em `services/inflacao.py` (atualizar a cada janeiro)
+- Ordena pelo retorno real a.a.; filtros de período (5/10/15/20 anos), só período inteiro, Graham, real mínimo e dividendos mínimos
+
 ---
 
 ## Estrutura de Pastas

@@ -235,3 +235,53 @@ export interface ParCorrelacao {
   movel: { data: string; correlacao: number | null }[];
   pontos: { data: string; x: number | null; y: number | null }[];
 }
+
+// Aba "Retorno real": valorização + proventos − IPCA de cada ano
+export interface RetornoRealAno {
+  ano: number;
+  valorizacao: number;
+  dividendos: number;
+  total: number;
+  ipca: number;
+  real: number;
+}
+
+export interface RetornoRealEntry {
+  posicao: number;
+  ticker: string;
+  company_name: string | null;
+  sector: string | null;
+  price: number | null;
+  pl: number | null;
+  pvpa: number | null;
+  aprovado_graham: boolean;
+  anos: number;
+  ano_inicio: number;
+  ano_fim: number;
+  valorizacao_anual: number;
+  dividendos_anual: number;
+  retorno_total_anual: number;
+  inflacao_anual: number;
+  retorno_real_anual: number;
+  retorno_total_acumulado: number;
+  retorno_real_acumulado: number;
+  historico: RetornoRealAno[];
+}
+
+export interface RetornoRealResponse {
+  anos: number;
+  ultimo_ano: number;
+  fonte_inflacao: string;
+  com_historico: number;
+  inflacao: { ano: number; ipca: number }[];
+  itens: RetornoRealEntry[];
+}
+
+// null = filtro desligado
+export interface RetornoRealFilters {
+  anos: number;
+  apenas_graham: boolean;
+  periodo_completo: boolean;
+  real_min: number | null;
+  dividendos_min: number | null;
+}

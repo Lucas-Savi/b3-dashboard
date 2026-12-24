@@ -4,6 +4,7 @@ import CorrelacaoSetores from "./pages/CorrelacaoSetores";
 import DividendRanking from "./pages/DividendRanking";
 import Home from "./pages/Home";
 import InvestidorInteligente from "./pages/InvestidorInteligente";
+import RetornoReal from "./pages/RetornoReal";
 import Screener from "./pages/Screener";
 import Stock from "./pages/Stock";
 
@@ -15,6 +16,7 @@ export default function App() {
         <Route path="/acao/:ticker" element={<Stock />} />
         <Route path="/screener" element={<Screener />} />
         <Route path="/dividendos" element={<DividendRanking />} />
+        <Route path="/retorno-real" element={<RetornoReal />} />
         <Route path="/investidor-inteligente" element={<InvestidorInteligente />} />
         <Route path="/correlacao" element={<CorrelacaoSetores />} />
       </Route>

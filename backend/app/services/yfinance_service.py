@@ -6,6 +6,7 @@ import yfinance as yf
 from app.services.dividends import calcular_dividend_yield
 from app.services.investidor_inteligente import extrair_demonstrativos
 from app.services.rentabilidade import calcular_rentabilidade
+from app.services.retorno_real import calcular_retornos_anuais
 
 
 def _fetch_fundamentals(ticker: str) -> dict:
@@ -74,13 +75,17 @@ def _fetch_dividends(ticker: str) -> dict:
     hist = yf_ticker.history(period="max", interval="1mo", auto_adjust=False)
     if hist.empty:
         return calcular_dividend_yield(yf_ticker.dividends, {}, None) | {
-            "price": None, "rentabilidade_5a": None, "rentabilidade_anual_5a": None,
+            "price": None, "rentabilidade_5a": None, "rentabilidade_anual_5a": None, "retornos_anuais": [],
         }
     closes = hist["Close"].dropna()
     fechamentos_anuais = {int(ano): float(v) for ano, v in closes.groupby(closes.index.year).last().items()}
     preco_atual = float(closes.iloc[-1])
-    resultado = calcular_dividend_yield(yf_ticker.dividends, fechamentos_anuais, preco_atual)
-    return resultado | calcular_rentabilidade(closes) | {"price": round(preco_atual, 2)}
+    dividendos = yf_ticker.dividends
+    resultado = calcular_dividend_yield(dividendos, fechamentos_anuais, preco_atual)
+    return resultado | calcular_rentabilidade(closes) | {
+        "price": round(preco_atual, 2),
+        "retornos_anuais": calcular_retornos_anuais(closes, dividendos),
+    }
 
 
 async def get_dividends(ticker: str) -> dict:

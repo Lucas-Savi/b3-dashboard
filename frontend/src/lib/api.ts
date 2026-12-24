@@ -14,6 +14,8 @@ import type {
   InvestidorInteligenteEntry,
   PerfilGraham,
   QuoteResponse,
+  RetornoRealFilters,
+  RetornoRealResponse,
   ScreenerEntry,
   ScreenerFilters,
   ScreenerStatus,
@@ -60,6 +62,14 @@ export const api = {
       if (value !== null && value !== undefined) params.set(key, String(value));
     }
     return get<DividendRankingEntry[]>(`/ranking/dividendos?${params.toString()}`);
+  },
+
+  getRetornoReal: (filters: RetornoRealFilters) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== null && value !== undefined) params.set(key, String(value));
+    }
+    return get<RetornoRealResponse>(`/ranking/retorno-real?${params.toString()}`);
   },
 
   getInvestidorInteligente: (perfil: PerfilGraham, receitaMin: number) =>

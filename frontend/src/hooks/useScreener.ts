@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { DividendRankingFilters, PerfilGraham, ScreenerFilters } from "../types";
+import type { DividendRankingFilters, PerfilGraham, RetornoRealFilters, ScreenerFilters } from "../types";
 
 export function useScreenerStatus() {
   return useQuery({
@@ -25,6 +25,16 @@ export function useDividendRanking(filters: DividendRankingFilters, running = fa
   return useQuery({
     queryKey: ["ranking-dividendos", filters],
     queryFn: () => api.getDividendRanking(filters),
+    staleTime: 0,
+    refetchInterval: running ? 5000 : false,
+  });
+}
+
+// Ranking de retorno real; usa o cache do screener e recarrega enquanto a atualização roda
+export function useRetornoReal(filters: RetornoRealFilters, running = false) {
+  return useQuery({
+    queryKey: ["retorno-real", filters],
+    queryFn: () => api.getRetornoReal(filters),
     staleTime: 0,
     refetchInterval: running ? 5000 : false,
   });
@@ -55,6 +65,7 @@ export function useRefreshScreener() {
           queryClient.invalidateQueries({ queryKey: ["screener"] });
           queryClient.invalidateQueries({ queryKey: ["investidor-inteligente"] });
           queryClient.invalidateQueries({ queryKey: ["ranking-dividendos"] });
+          queryClient.invalidateQueries({ queryKey: ["retorno-real"] });
         }
       }, 2000);
     },
