@@ -273,3 +273,68 @@ class RetornoRealResponse(BaseModel):
     com_historico: int = Field(description="Ações do cache com retornos anuais (0 = cache de antes desta aba)")
     inflacao: list[InflacaoAno]
     itens: list[RetornoRealEntry]
+
+
+# ---------------------------------------------------------------- Setores × governos
+
+
+class GovernoResumo(BaseModel):
+    id: str
+    presidente: str
+    mandato: str
+    partido: str
+    inicio: str
+    fim: str
+    espectro: str
+    lado: str
+    inicio_dados: str
+    fim_dados: str
+    anos: float | None = None
+    parcial: bool = False
+    ipca_aa: float | None = None
+    ibovespa_aa: float | None = None
+    ibovespa_real_aa: float | None = None
+    setores_com_dado: int = 0
+
+
+class SetorMandato(BaseModel):
+    governo: str
+    retorno_aa: float | None = None
+    acumulado: float | None = None
+    acoes: float | None = None
+    cobertura: float | None = None
+    posicao: int | None = None
+
+
+class SetorLado(BaseModel):
+    retorno_aa: float | None = None
+    mandatos: int = 0
+    anos: float | None = None
+
+
+class SetorGoverno(BaseModel):
+    setor: str
+    referencia: bool = False
+    mandatos: list[SetorMandato]
+    retorno_aa_total: float | None = None
+    esquerda: SetorLado
+    direita: SetorLado
+    media_mandatos_esquerda: float | None = None
+    media_mandatos_direita: float | None = None
+    diferenca: float | None = None
+    correlacao_direita: float | None = None
+    p_valor: float | None = None
+    veredito: str
+    pior_mandato: float | None = None
+    melhor_mandato: float | None = None
+    mandatos_positivos: int = 0
+    mandatos_com_dado: int = 0
+    antifragil: bool = False
+
+
+class GovernosResponse(BaseModel):
+    medida: str
+    fonte_inflacao: str
+    p_significativo: float
+    governos: list[GovernoResumo]
+    setores: list[SetorGoverno]

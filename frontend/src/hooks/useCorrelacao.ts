@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { FrequenciaCorrelacao } from "../types";
+import type { FrequenciaCorrelacao, LadoGoverno, MedidaGoverno } from "../types";
 
 export function useCorrelacaoStatus() {
   return useQuery({
@@ -65,5 +65,13 @@ export function useRefreshCorrelacao() {
         if (!status.running) clearInterval(poll);
       }, 2000);
     },
+  });
+}
+
+export function useGovernos(medida: MedidaGoverno, lados: Record<string, LadoGoverno>, atualizado: string | null) {
+  return useQuery({
+    queryKey: ["governos", medida, lados, atualizado],
+    queryFn: () => api.getGovernos(medida, lados),
+    enabled: atualizado !== null,
   });
 }

@@ -55,7 +55,7 @@ _status: dict = {
 }
 
 # Retornos diários por setor, recalculados quando o cache de preços muda
-_memo: dict = {"chave": None, "retornos": None, "composicao": None}
+_memo: dict = {"chave": None, "retornos": None, "composicao": None, "contagem": None}
 
 
 def get_status() -> dict:
@@ -168,9 +168,11 @@ def retornos_diarios(fechamentos: pd.Series) -> pd.Series:
 def indices_setoriais(
     fechamentos: dict[str, pd.Series],
     setores: dict[str, list[str]] = SETORES,
-) -> tuple[pd.DataFrame, list[dict]]:
-    """Retornos diários de cada setor (média simples das ações com cotação no dia) e do Ibovespa."""
+) -> tuple[pd.DataFrame, list[dict], pd.DataFrame]:
+    """Retornos diários de cada setor (média simples das ações com cotação no dia) e do Ibovespa,
+    a composição de cada setor e quantas ações entraram na média em cada dia."""
     colunas: dict[str, pd.Series] = {}
+    contagem: dict[str, pd.Series] = {}
     composicao: list[dict] = []
     for setor, tickers in setores.items():
         com_dado = [t for t in tickers if t in fechamentos and len(fechamentos[t]) > 1]
@@ -180,6 +182,7 @@ def indices_setoriais(
         membros = pd.DataFrame({t: retornos_diarios(fechamentos[t]) for t in com_dado})
         indice = membros.mean(axis=1, skipna=True).dropna()
         colunas[setor] = indice
+        contagem[setor] = membros.notna().sum(axis=1).reindex(indice.index)
         composicao.append(
             {
                 "setor": setor,
@@ -190,7 +193,7 @@ def indices_setoriais(
         )
     if IBOVESPA in fechamentos:
         colunas[IBOVESPA] = retornos_diarios(fechamentos[IBOVESPA])
-    return pd.DataFrame(colunas).sort_index(), composicao
+    return pd.DataFrame(colunas).sort_index(), composicao, pd.DataFrame(contagem).sort_index()
 
 
 def agregar(retornos: pd.DataFrame, frequencia: str, anos: float | None = None) -> pd.DataFrame:
@@ -323,6 +326,12 @@ def detalhe_par(df: pd.DataFrame, base: str, alvo: str, frequencia: str, max_pon
 def dados(db: Session) -> tuple[pd.DataFrame, list[dict]]:
     chave = ultima_atualizacao(db)
     if _memo["chave"] != chave or _memo["retornos"] is None:
-        retornos, composicao = indices_setoriais(_carregar_fechamentos(db))
-        _memo.update({"chave": chave, "retornos": retornos, "composicao": composicao})
+        retornos, composicao, contagem = indices_setoriais(_carregar_fechamentos(db))
+        _memo.update({"chave": chave, "retornos": retornos, "composicao": composicao, "contagem": contagem})
     return _memo["retornos"], _memo["composicao"]
+
+
+def contagem(db: Session) -> pd.DataFrame:
+    """Quantas ações compõem o índice de cada setor em cada dia."""
+    dados(db)
+    return _memo["contagem"]

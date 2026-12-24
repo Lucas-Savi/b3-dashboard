@@ -91,11 +91,12 @@ class HistoricoPreco(Base):
 
 
 class InflacaoCache(Base):
-    """Inflação anual (IPCA) baixada do Banco Central, para a aba "Retorno real"."""
+    """IPCA baixado do Banco Central: anual ("ipca", aba "Retorno real") e mensal ("ipca_mensal",
+    aba "Setores × governos")."""
 
     __tablename__ = "inflacao_cache"
 
     indice: Mapped[str] = mapped_column(String(20), primary_key=True)
-    anuais_json: Mapped[str | None] = mapped_column(Text)  # {"AAAA": IPCA %}
+    anuais_json: Mapped[str | None] = mapped_column(Text)  # {"AAAA": IPCA %} ou {"AAAA-MM": IPCA %}
     fonte: Mapped[str | None] = mapped_column(String(100))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
