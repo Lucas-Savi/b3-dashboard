@@ -39,3 +39,7 @@ Thumbs.db
 # Logs
 *.log
 logs/
+
+# Gerados pelo npm install / tsc
+frontend/package-lock.json
+*.tsbuildinfo

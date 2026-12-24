@@ -47,6 +47,7 @@ export default function Layout() {
               Investidor Inteligente
             </Link>
             <Link to="/correlacao" className="hover:text-white transition-colors">Setores</Link>
+            <Link to="/governos" className="hover:text-white transition-colors">Governos</Link>
           </nav>
         </div>
       </header>

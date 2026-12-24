@@ -285,3 +285,72 @@ export interface RetornoRealFilters {
   real_min: number | null;
   dividendos_min: number | null;
 }
+
+// ---------------------------------------------------------------- Setores × governos
+
+export type MedidaGoverno = "real" | "vs_ibov";
+export type LadoGoverno = "esquerda" | "direita" | "fora";
+
+export interface GovernoResumo {
+  id: string;
+  presidente: string;
+  mandato: string;
+  partido: string;
+  inicio: string;
+  fim: string;
+  espectro: string;
+  lado: LadoGoverno;
+  inicio_dados: string;
+  fim_dados: string;
+  anos: number | null;
+  parcial: boolean;
+  ipca_aa: number | null;
+  ibovespa_aa: number | null;
+  ibovespa_real_aa: number | null;
+  setores_com_dado: number;
+}
+
+export interface SetorMandato {
+  governo: string;
+  retorno_aa: number | null;
+  acumulado: number | null;
+  acoes: number | null;
+  cobertura: number | null;
+  posicao: number | null;
+}
+
+export interface SetorLado {
+  retorno_aa: number | null;
+  mandatos: number;
+  anos: number | null;
+}
+
+export type VereditoGoverno = "melhor na direita" | "melhor na esquerda" | "sem relação clara" | "dados insuficientes";
+
+export interface SetorGoverno {
+  setor: string;
+  referencia: boolean;
+  mandatos: SetorMandato[];
+  retorno_aa_total: number | null;
+  esquerda: SetorLado;
+  direita: SetorLado;
+  media_mandatos_esquerda: number | null;
+  media_mandatos_direita: number | null;
+  diferenca: number | null;
+  correlacao_direita: number | null;
+  p_valor: number | null;
+  veredito: VereditoGoverno;
+  pior_mandato: number | null;
+  melhor_mandato: number | null;
+  mandatos_positivos: number;
+  mandatos_com_dado: number;
+  antifragil: boolean;
+}
+
+export interface GovernosResponse {
+  medida: MedidaGoverno;
+  fonte_inflacao: string;
+  p_significativo: number;
+  governos: GovernoResumo[];
+  setores: SetorGoverno[];
+}

@@ -3,6 +3,9 @@ import type {
   CorrelacaoResponse,
   CorrelacaoStatus,
   FrequenciaCorrelacao,
+  GovernosResponse,
+  LadoGoverno,
+  MedidaGoverno,
   MatrizCorrelacao,
   ParCorrelacao,
   DividendRankingEntry,
@@ -100,6 +103,12 @@ export const api = {
 
   getParCorrelacao: (base: string, alvo: string, frequencia: FrequenciaCorrelacao, anos: number | null) =>
     get<ParCorrelacao>(`/correlacao/par?${paramsCorrelacao({ base, alvo, frequencia, anos })}`),
+
+  // lados: só os mandatos com classificação trocada, ex.: { temer: "fora" }
+  getGovernos: (medida: MedidaGoverno, lados: Record<string, LadoGoverno>) => {
+    const trocas = Object.entries(lados).map(([id, lado]) => `${id}:${lado}`).join(",");
+    return get<GovernosResponse>(`/governos/?${paramsCorrelacao({ medida, lados: trocas || null })}`);
+  },
 };
 
 function paramsCorrelacao(valores: Record<string, string | number | null>): string {

@@ -98,6 +98,13 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 - IPCA anual: SGS 433 do Banco Central (mensal, acumulado nos 12 meses), cache de 24 h na tabela `inflacao_cache`; sem o BC, tabela fixa do IBGE em `services/inflacao.py` (atualizar a cada janeiro)
 - Ordena pelo retorno real a.a.; filtros de período (5/10/15/20 anos), só período inteiro, Graham, real mínimo e dividendos mínimos
 
+### 10. Setores × governos (aba `/governos`)
+- Usa os índices setoriais da aba Setores (`historico_preco`, com proventos) e o IPCA mensal (SGS 433, cache `inflacao_cache` com `indice = "ipca_mensal"`; sem o BC, a tabela anual repartida por mês). `GET /api/governos/?medida=real|vs_ibov&lados=temer:fora`
+- Mandatos em `services/governos.py` (`GOVERNOS`): FHC 2, Lula 1 e 2, Dilma 1, Dilma 2 (até 11/05/2016), Temer, Bolsonaro, Lula 3. Padrão: PT = esquerda; FHC, Temer e Bolsonaro = direita. A tela troca a classificação (esquerda, direita ou fora)
+- Por mandato: retorno real a.a. (ou contra o Ibovespa); setor só entra com cotação em ≥ metade do mandato
+- Esquerda × direita: retorno encadeado de cada lado, diferença das médias por mandato, correlação com "direita = 1" e p-valor por permutação exata dos rótulos entre mandatos (< 0,10 = "melhor na direita/esquerda")
+- Antifrágil: positivo em todos os mandatos (mín. 5) e sem relação clara com o lado. Ordena pelo pior mandato
+
 ---
 
 ## Estrutura de Pastas
