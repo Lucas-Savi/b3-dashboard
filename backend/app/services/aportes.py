@@ -19,7 +19,7 @@ import numpy as np
 
 from app.services.monte_carlo import caminhos
 
-SIMULACOES = 3000
+SIMULACOES = 20000
 PERCENTIS = (5, 25, 50, 75, 95)
 
 
@@ -86,15 +86,16 @@ def simular_aportes(
     aportado_real = np.cumsum(aporte / deflator)
 
     def rodar(ret_anual: np.ndarray) -> np.ndarray:
-        """ret_anual: (sims, horizonte, n) → valores no fim de cada mês (sims, meses + 1, n)."""
+        """ret_anual: (sims, horizonte, n) → valores no fim de cada ano (sims, horizonte + 1, n)."""
         sims = ret_anual.shape[0]
         mensal = (1 + np.maximum(ret_anual, -0.999)) ** (1 / 12)
-        valores = np.empty((sims, meses + 1, n))
+        valores = np.empty((sims, horizonte + 1, n))
         atual = np.broadcast_to(v0, (sims, n)).copy()
         valores[:, 0] = atual
         for m in range(meses):
             atual = atual * mensal[:, m // 12] + aporte[m] * w
-            valores[:, m + 1] = atual
+            if (m + 1) % 12 == 0:
+                valores[:, (m + 1) // 12] = atual
         return valores
 
     # ---------------- Cenário base: CAGR de cada ação
@@ -106,11 +107,11 @@ def simular_aportes(
     pontos_base = []
     for k, m in enumerate(fins_de_ano):
         defl = deflator[m - 1] if m > 0 else 1.0
-        renda_ano = float((base[m] * dy).sum())  # dividendos do ano seguinte, no patrimônio de agora
+        renda_ano = float((base[k] * dy).sum())  # dividendos do ano seguinte, no patrimônio de agora
         pontos_base.append({
             "ano": k,
-            "patrimonio": round(float(base_total[m]), 2),
-            "patrimonio_real": round(float(base_total[m] / defl), 2),
+            "patrimonio": round(float(base_total[k]), 2),
+            "patrimonio_real": round(float(base_total[k] / defl), 2),
             "aportado": round(float(v0.sum() + (aportado[m - 1] if m > 0 else 0.0)), 2),
             "aportado_real": round(float(v0.sum() + (aportado_real[m - 1] if m > 0 else 0.0)), 2),
             "aporte_mensal": round(float(aporte[min(m, meses - 1)]), 2),
@@ -135,7 +136,7 @@ def simular_aportes(
     rng = np.random.default_rng(semente)
     retornos, sorteio = caminhos(rng, tot, SIMULACOES, horizonte)
     sim = rodar(retornos)
-    total_sim = sim.sum(axis=2)[:, fins_de_ano]
+    total_sim = sim.sum(axis=2)
     defl_anos = np.array([1.0] + [deflator[m - 1] for m in fins_de_ano[1:]])
     real_sim = total_sim / defl_anos
     q = np.percentile(real_sim, PERCENTIS, axis=0)
@@ -145,7 +146,7 @@ def simular_aportes(
     ]
     investido_real_final = v0.sum() + aportado_real[-1]
     # Renda do último ano: dividendos do ano sorteado sobre o patrimônio do início dele
-    inicio_ultimo = sim[:, meses - 12]
+    inicio_ultimo = sim[:, horizonte - 1]
     renda_final = (inicio_ultimo * div[sorteio[:, -1]]).sum(axis=1) / 12 / deflator[-1]
 
     return {
