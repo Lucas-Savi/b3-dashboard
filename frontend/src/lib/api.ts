@@ -1,4 +1,6 @@
 import type {
+  AportesRequest,
+  AportesResponse,
   CarteiraItem,
   CarteiraResponse,
   MontarCarteiraFilters,
@@ -125,6 +127,8 @@ export const api = {
     inflacao: number | null,
     semente: number,
   ) => post<CarteiraResponse>("/carteira/analisar", { itens, anos, valor, horizonte, inflacao, semente }),
+
+  simularAportes: (req: AportesRequest) => post<AportesResponse>("/carteira/aportes", req),
 
   montarCarteira: (filters: MontarCarteiraFilters) => {
     const params = new URLSearchParams();

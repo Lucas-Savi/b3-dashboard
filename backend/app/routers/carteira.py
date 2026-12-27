@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.schemas.stock import CarteiraRequest, CarteiraResponse
+from app.schemas.stock import AportesRequest, AportesResponse, CarteiraRequest, CarteiraResponse
 from app.services import carteira as svc
 from app.services import inflacao as inflacao_svc
 
@@ -54,5 +54,24 @@ def montar_carteira(
         db, estrategia, ipca, n=n, max_por_setor=max_por_setor, recorrencia_min=recorrencia_min,
         dy_min=dy_min, apenas_graham=apenas_graham, anos=anos, valor=valor, horizonte=horizonte,
         inflacao_futura=futura, semente=semente,
+    )
+    return resultado | {"fonte_inflacao_esperada": fonte}
+
+
+@router.post("/aportes", response_model=AportesResponse)
+def simular_aportes(req: AportesRequest, db: Session = Depends(get_db)):
+    """Aportes mensais divididos entre as ações pelos % escolhidos: cenário base e Monte Carlo."""
+    ipca, _ = inflacao_svc.ipca_anual(db)
+    futura, fonte = _inflacao_futura(db, req.horizonte, req.inflacao)
+    resultado = svc.simular_aportes(
+        db,
+        [(i.ticker, i.valor or 0.0, i.pct_aporte) for i in req.itens],
+        req.aporte_mensal,
+        ipca,
+        anos=req.anos,
+        horizonte=req.horizonte,
+        inflacao_futura=futura,
+        corrigir_aporte=req.corrigir_aporte,
+        semente=req.semente,
     )
     return resultado | {"fonte_inflacao_esperada": fonte}
