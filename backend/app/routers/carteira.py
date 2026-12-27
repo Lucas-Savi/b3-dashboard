@@ -27,7 +27,7 @@ def analisar_carteira(req: CarteiraRequest, db: Session = Depends(get_db)):
     futura, fonte = _inflacao_futura(db, req.horizonte, req.inflacao)
     resultado = svc.analisar(
         db, [(i.ticker, i.peso or 0.0) for i in req.itens], ipca, req.anos, req.valor,
-        horizonte=req.horizonte, inflacao_futura=futura,
+        horizonte=req.horizonte, inflacao_futura=futura, semente=req.semente,
     )
     return resultado | {"fonte_inflacao_esperada": fonte}
 
@@ -44,6 +44,7 @@ def montar_carteira(
     valor: float | None = Query(None, gt=0),
     horizonte: int = Query(svc.HORIZONTE_PADRAO, ge=1, le=40),
     inflacao: float | None = Query(None, ge=-5, le=50, description="IPCA esperado fixo (% a.a.); vazio = Focus"),
+    semente: int = Query(0, ge=0, description="Semente das simulações de Monte Carlo"),
     db: Session = Depends(get_db),
 ):
     """Monta a carteira pela estratégia escolhida, sobre o cache do screener."""
@@ -52,6 +53,6 @@ def montar_carteira(
     resultado = svc.montar(
         db, estrategia, ipca, n=n, max_por_setor=max_por_setor, recorrencia_min=recorrencia_min,
         dy_min=dy_min, apenas_graham=apenas_graham, anos=anos, valor=valor, horizonte=horizonte,
-        inflacao_futura=futura,
+        inflacao_futura=futura, semente=semente,
     )
     return resultado | {"fonte_inflacao_esperada": fonte}

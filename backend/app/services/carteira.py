@@ -31,6 +31,7 @@ from statistics import mean, pstdev, stdev
 from sqlalchemy.orm import Session
 
 from app.models.stock import ScreenerEntry
+from app.services import monte_carlo
 from app.services.ranking import dy_base
 from app.services.setores import SETORES
 
@@ -203,8 +204,10 @@ def analisar(
     ultimo_ano: int | None = None,
     horizonte: int = HORIZONTE_PADRAO,
     inflacao_futura: list[float] | None = None,
+    semente: int = 0,
 ) -> dict:
     """
+    semente: semente do sorteio das simulações de Monte Carlo.
     inflacao_futura: IPCA esperado (%) de cada ano da projeção, do próximo ano em diante.
     itens: [(ticker, peso em %)]. Sem peso (0 ou vazio) = divide igualmente o que falta para 100%;
     se os pesos passam de 100%, tudo é reescalado para somar 100%.
@@ -332,6 +335,7 @@ def analisar(
         resultado["valor_final_historico"] = round(valor * fator, 2)
     futura = (inflacao_futura or [])[:horizonte]
     resultado["projecao"] = projetar(totais, retorno_aa, inflacao_aa, dy, horizonte, futura)
+    resultado["monte_carlo"] = monte_carlo.simular(totais, divs, horizonte, futura, inflacao_aa or 0.0, semente)
     if futura:
         inflacao_esperada_aa = math.prod(1 + i / 100 for i in futura) ** (1 / len(futura)) - 1
         resultado["inflacao_esperada_anual"] = _pct(inflacao_esperada_aa)
@@ -440,6 +444,7 @@ def montar(
     ultimo_ano: int | None = None,
     horizonte: int = HORIZONTE_PADRAO,
     inflacao_futura: list[float] | None = None,
+    semente: int = 0,
 ) -> dict:
     ultimo_ano = ultimo_ano or datetime.now().year - 1
     janela = _janela(anos, ultimo_ano)
@@ -485,5 +490,5 @@ def montar(
             if cabe(c[0]):
                 escolher(c)
 
-    analise = analisar(db, [(e.ticker, 1.0) for e, _ in escolhidas], ipca, anos, valor, ultimo_ano, horizonte, inflacao_futura)
+    analise = analisar(db, [(e.ticker, 1.0) for e, _ in escolhidas], ipca, anos, valor, ultimo_ano, horizonte, inflacao_futura, semente)
     return analise | {"estrategia": estrategia, "candidatas": len(candidatas)}

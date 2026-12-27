@@ -6,6 +6,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Legend,
   Line,
@@ -69,12 +70,21 @@ const DEFAULT_MONTAR: MontarCarteiraFilters = {
   valor: null,
   horizonte: 10,
   inflacao: null,
+  semente: 0,
 };
 
 // IPCA esperado fixo digitado na tela (null = Focus do Banco Central), usado nos dois modos
-const InflacaoContext = createContext<{ inflacao: number | null; setInflacao: (v: number | null) => void }>({
+// Semente do sorteio das simulações de Monte Carlo ("Sortear de novo" troca)
+const InflacaoContext = createContext<{
+  inflacao: number | null;
+  setInflacao: (v: number | null) => void;
+  semente: number;
+  setSemente: (v: number) => void;
+}>({
   inflacao: null,
   setInflacao: () => {},
+  semente: 0,
+  setSemente: () => {},
 });
 
 function carregarItens(): ItemValor[] {
@@ -513,6 +523,225 @@ function Projecao({
   );
 }
 
+function MonteCarloSecao({ data }: { data: CarteiraResponse }) {
+  const { semente, setSemente } = useContext(InflacaoContext);
+  const [verCaminhos, setVerCaminhos] = useState(true);
+  const mc = data.monte_carlo;
+  const valor = data.valor ?? VALOR_EXEMPLO;
+  const pontos = useMemo(() => {
+    if (!mc) return [];
+    return mc.percentis_real.map((p) => {
+      const ponto: Record<string, number | [number, number]> = {
+        ano: p.ano,
+        faixa90: [p.p5 * valor, p.p95 * valor],
+        faixa50: [p.p25 * valor, p.p75 * valor],
+        mediana: p.p50 * valor,
+      };
+      mc.caminhos_real.forEach((c, i) => {
+        ponto[`c${i}`] = c[p.ano] * valor;
+      });
+      return ponto;
+    });
+  }, [mc, valor]);
+  if (!mc) return null;
+
+  const anoAtual = new Date().getFullYear();
+  const ultimo = mc.percentis_real[mc.percentis_real.length - 1];
+  const horizonte = ultimo.ano;
+  const marcos = mc.percentis_real.filter((p) => p.ano > 0 && (p.ano === 1 || p.ano % 5 === 0 || p.ano === horizonte));
+  const topo = ultimo.p95 * valor * 1.05;
+  const histograma = mc.histograma_real.map((h, i) => ({
+    faixa:
+      i === mc.histograma_real.length - 1
+        ? `${formatBRL(h.de * valor)} ou mais`
+        : `${formatBRL(h.de * valor)} a ${formatBRL(h.ate * valor)}`,
+    meio: ((h.de + h.ate) / 2) * valor,
+    pct: (h.simulacoes / mc.simulacoes) * 100,
+    perda: h.ate <= 1,
+  }));
+  const th = "px-2 py-1.5 text-left text-xs font-medium text-gray-500 whitespace-nowrap";
+  const td = "px-2 py-1.5 text-xs text-gray-300 whitespace-nowrap";
+  const abrev = (x: number) => (x >= 1e6 ? `${formatNumber(x / 1e6, 1)} mi` : `${formatNumber(x / 1e3, 0)} mil`);
+
+  return (
+    <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-4">
+      <div className="flex items-start justify-between flex-wrap gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-white">
+            Simulações de Monte Carlo · {formatNumber(mc.simulacoes, 0)} futuros possíveis em {horizonte} anos
+          </h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Cada simulação sorteia, ano a ano, um dos {mc.anos_historicos} anos reais da carteira ({data.ano_inicio}–
+            {data.ano_fim}), com retorno e dividendos daquele ano. Valores em reais de hoje (IPCA esperado).
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer">
+            <input type="checkbox" checked={verCaminhos} onChange={(e) => setVerCaminhos(e.target.checked)} className="accent-green-500" />
+            Mostrar caminhos sorteados
+          </label>
+          <button
+            onClick={() => setSemente(semente + 1)}
+            className="flex items-center gap-1.5 text-xs border border-gray-700 rounded px-2.5 py-1 text-gray-300 hover:text-white hover:border-gray-500"
+          >
+            <RefreshCw className="w-3 h-3" /> Sortear de novo
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="bg-gray-950/60 rounded-lg p-3">
+          <p className="text-xs text-gray-500">Perder poder de compra</p>
+          <p className="text-lg font-bold" style={{ color: semaforo(mc.prob_perda_real, 5, 20, false) }}>
+            {formatPercent(mc.prob_perda_real, 1)}
+          </p>
+          <p className="text-[11px] text-gray-600">terminar abaixo do investido, em reais de hoje</p>
+        </div>
+        <div className="bg-gray-950/60 rounded-lg p-3">
+          <p className="text-xs text-gray-500">Perder dinheiro (nominal)</p>
+          <p className="text-lg font-bold" style={{ color: semaforo(mc.prob_perda_nominal, 5, 20, false) }}>
+            {formatPercent(mc.prob_perda_nominal, 1)}
+          </p>
+          <p className="text-[11px] text-gray-600">terminar com menos reais do que pôs</p>
+        </div>
+        <div className="bg-gray-950/60 rounded-lg p-3">
+          <p className="text-xs text-gray-500">Dobrar o poder de compra</p>
+          <p className="text-lg font-bold text-green-400">{formatPercent(mc.prob_dobrar_real, 1)}</p>
+          <p className="text-[11px] text-gray-600">2× o investido, em reais de hoje</p>
+        </div>
+        <div className="bg-gray-950/60 rounded-lg p-3">
+          <p className="text-xs text-gray-500">Passar por queda ≥ 30%</p>
+          <p className="text-lg font-bold" style={{ color: semaforo(mc.prob_queda_30, 10, 30, false) }}>
+            {formatPercent(mc.prob_queda_30, 1)}
+          </p>
+          <p className="text-[11px] text-gray-600">
+            do pico ao fundo · queda típica {formatPercent(mc.queda_maxima_mediana, 0)}, 5% piores{" "}
+            {formatPercent(mc.queda_maxima_p5, 0)}
+          </p>
+        </div>
+        <div className="bg-gray-950/60 rounded-lg p-3">
+          <p className="text-xs text-gray-500">Dividendos no ano {horizonte} (por mês)</p>
+          <p className="text-lg font-bold text-gray-100">{formatBRL((mc.renda_final_real.p50 * valor) / 12)}</p>
+          <p className="text-[11px] text-gray-600">
+            80% entre {formatBRL((mc.renda_final_real.p10 * valor) / 12)} e{" "}
+            {formatBRL((mc.renda_final_real.p90 * valor) / 12)}
+          </p>
+        </div>
+      </div>
+
+      <ResponsiveContainer width="100%" height={320}>
+        <ComposedChart data={pontos} margin={{ top: 8, right: 8, left: 16, bottom: 0 }}>
+          <CartesianGrid stroke="#262626" vertical={false} />
+          <XAxis dataKey="ano" tick={{ fill: "#9ca3af", fontSize: 11 }} stroke="#404040" tickFormatter={(a: number) => `+${a}a`} />
+          <YAxis domain={[0, topo]} allowDataOverflow tick={{ fill: "#9ca3af", fontSize: 11 }} stroke="#404040" tickFormatter={abrev} />
+          <ReferenceLine y={valor} stroke="#9ca3af" strokeDasharray="5 4" />
+          <Tooltip
+            contentStyle={{ background: "#111827", border: "1px solid #374151", fontSize: 12 }}
+            labelStyle={{ color: "#e5e7eb" }}
+            labelFormatter={(a: number) => `Daqui a ${a} ${a === 1 ? "ano" : "anos"} (${anoAtual + a})`}
+            formatter={(x: number | [number, number], nome: string) =>
+              Array.isArray(x) ? [`${formatBRL(x[0])} a ${formatBRL(x[1])}`, nome] : [formatBRL(x), nome]
+            }
+          />
+          <Legend wrapperStyle={{ fontSize: 12 }} payload={[
+            { value: "90% das simulações", type: "square", color: "#22c55e33" },
+            { value: "50% das simulações", type: "square", color: "#22c55e77" },
+            { value: "Mediana", type: "line", color: "#22c55e" },
+            { value: "Valor investido", type: "line", color: "#9ca3af" },
+          ]} />
+          <Area dataKey="faixa90" name="90% das simulações" stroke="none" fill="#22c55e" fillOpacity={0.12} isAnimationActive={false} />
+          <Area dataKey="faixa50" name="50% das simulações" stroke="none" fill="#22c55e" fillOpacity={0.25} isAnimationActive={false} />
+          {verCaminhos &&
+            mc.caminhos_real.map((_, i) => (
+              <Line
+                key={i}
+                dataKey={`c${i}`}
+                stroke={i < mc.caminhos_real.length / 4 ? "#f87171" : "#93c5fd"}
+                strokeOpacity={0.35}
+                strokeWidth={1}
+                dot={false}
+                isAnimationActive={false}
+                legendType="none"
+                tooltipType="none"
+                activeDot={false}
+              />
+            ))}
+          <Line dataKey="mediana" name="Mediana" stroke="#22c55e" strokeWidth={3} dot={false} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+      {verCaminhos && (
+        <p className="text-xs text-gray-600 -mt-2">
+          Linhas finas: {mc.caminhos_real.length} futuros sorteados, do pior ao melhor (em vermelho, os 25% piores).
+          O gráfico corta o topo; os valores estão na tabela.
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 2xl:grid-cols-5 gap-4">
+        <div className="2xl:col-span-2">
+          <p className="text-xs text-gray-400 mb-1">Como terminaram as {formatNumber(mc.simulacoes, 0)} simulações (daqui a {horizonte} anos)</p>
+          <ResponsiveContainer width="100%" height={200}>
+            <BarChart data={histograma} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
+              <CartesianGrid stroke="#262626" vertical={false} />
+              <XAxis dataKey="meio" tick={{ fill: "#9ca3af", fontSize: 10 }} stroke="#404040" tickFormatter={abrev} minTickGap={30} />
+              <YAxis unit="%" tick={{ fill: "#9ca3af", fontSize: 10 }} stroke="#404040" />
+              <Tooltip
+                contentStyle={{ background: "#111827", border: "1px solid #374151", fontSize: 12 }}
+                labelFormatter={(_, p) => (p && p[0] ? String((p[0].payload as { faixa: string }).faixa) : "")}
+                formatter={(x: number) => [formatPercent(x, 1), "Das simulações"]}
+              />
+              <Bar dataKey="pct" isAnimationActive={false}>
+                {histograma.map((h, i) => (
+                  <Cell key={i} fill={h.perda ? "#ef4444" : "#22c55e"} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <p className="text-[11px] text-gray-600">
+            Vermelho: terminou abaixo do valor investido em reais de hoje. A última barra junta as 5% melhores.
+          </p>
+        </div>
+        <div className="overflow-x-auto 2xl:col-span-3">
+          <table className="text-gray-300">
+            <thead>
+              <tr>
+                <th className={th}>Daqui a</th>
+                <th className={th}>5% piores</th>
+                <th className={th}>25%</th>
+                <th className={th}>Mediana</th>
+                <th className={th}>75%</th>
+                <th className={th}>5% melhores</th>
+              </tr>
+            </thead>
+            <tbody>
+              {marcos.map((p) => (
+                <tr key={p.ano}>
+                  <td className={`${td} text-gray-400`}>
+                    {p.ano} {p.ano === 1 ? "ano" : "anos"}
+                  </td>
+                  <td className={td} style={{ color: p.p5 < 1 ? "#f87171" : undefined }}>{formatBRL(p.p5 * valor)}</td>
+                  <td className={td}>{formatBRL(p.p25 * valor)}</td>
+                  <td className={`${td} font-semibold text-green-400`}>{formatBRL(p.p50 * valor)}</td>
+                  <td className={td}>{formatBRL(p.p75 * valor)}</td>
+                  <td className={td}>{formatBRL(p.p95 * valor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-[11px] text-gray-600 mt-2">
+            Em reais de hoje. "5% piores" = 95% das simulações terminaram acima desse valor.
+          </p>
+        </div>
+      </div>
+
+      <p className="text-xs text-gray-600">
+        O sorteio só conhece os anos que já aconteceram: com poucos anos (ex.: 10A) e nenhuma crise forte no período,
+        o resultado fica otimista. Use o período <strong className="text-gray-500">Máximo</strong> para incluir 2008 e
+        outras crises. Diferente da projeção acima (uma curva suave), aqui aparecem sequências de anos ruins seguidos.
+      </p>
+    </div>
+  );
+}
+
 function Resultado({
   data,
   onEditar,
@@ -662,6 +891,8 @@ function Resultado({
 
       <Projecao data={data} horizonte={horizonte} setHorizonte={setHorizonte} />
 
+      <MonteCarloSecao data={data} />
+
       <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-4 pt-3">
           <h2 className="text-sm font-semibold text-white">
@@ -756,8 +987,15 @@ function EscolherAcoes({
   // O peso de cada ação é o valor investido nela; o total é o valor da carteira
   const total = itens.reduce((s, i) => s + (i.valor ?? 0), 0);
   const pesos = useMemo<CarteiraItem[]>(() => itens.map((i) => ({ ticker: i.ticker, peso: i.valor ?? 0 })), [itens]);
-  const { inflacao } = useContext(InflacaoContext);
-  const { data, isFetching, error } = useAnalisarCarteira(pesos, anos, total > 0 ? total : null, horizonte, inflacao);
+  const { inflacao, semente } = useContext(InflacaoContext);
+  const { data, isFetching, error } = useAnalisarCarteira(
+    pesos,
+    anos,
+    total > 0 ? total : null,
+    horizonte,
+    inflacao,
+    semente,
+  );
   const opcoes = useMemo(
     () => [...(todas ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker)),
     [todas],
@@ -958,7 +1196,7 @@ function MontarCarteira({
           </p>
           <button
             onClick={() =>
-              setFilters((f) => ({ ...DEFAULT_MONTAR, estrategia: f.estrategia, anos: f.anos, valor: f.valor, horizonte: f.horizonte, inflacao: f.inflacao }))
+              setFilters((f) => ({ ...DEFAULT_MONTAR, estrategia: f.estrategia, anos: f.anos, valor: f.valor, horizonte: f.horizonte, inflacao: f.inflacao, semente: f.semente }))
             }
             className="w-full text-xs text-gray-500 hover:text-gray-300 transition-colors py-1"
           >
@@ -1001,6 +1239,7 @@ export default function CarteiraRecomendada() {
   const [valor, setValor] = useState<number | null>(null);
   const [horizonte, setHorizonte] = useState(10);
   const [inflacao, setInflacao] = useState<number | null>(null);
+  const [semente, setSemente] = useState(0);
   const [montar, setMontar] = useState<MontarCarteiraFilters>(DEFAULT_MONTAR);
 
   const { data: status } = useScreenerStatus();
@@ -1015,12 +1254,12 @@ export default function CarteiraRecomendada() {
   // Período e valor valem para os dois modos
   useEffect(() => {
     setMontar((f) =>
-      f.anos === anos && f.valor === valor && f.horizonte === horizonte && f.inflacao === inflacao
+      f.anos === anos && f.valor === valor && f.horizonte === horizonte && f.inflacao === inflacao && f.semente === semente
         ? f
-        : { ...f, anos, valor, horizonte, inflacao },
+        : { ...f, anos, valor, horizonte, inflacao, semente },
     );
-  }, [anos, valor, horizonte, inflacao]);
-  const inflacaoCtx = useMemo(() => ({ inflacao, setInflacao }), [inflacao]);
+  }, [anos, valor, horizonte, inflacao, semente]);
+  const inflacaoCtx = useMemo(() => ({ inflacao, setInflacao, semente, setSemente }), [inflacao, semente]);
 
   return (
     <InflacaoContext.Provider value={inflacaoCtx}>
