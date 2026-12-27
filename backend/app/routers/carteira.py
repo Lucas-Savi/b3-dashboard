@@ -15,7 +15,7 @@ router = APIRouter(prefix="/carteira", tags=["Carteira recomendada"])
 def analisar_carteira(req: CarteiraRequest, db: Session = Depends(get_db)):
     """Rentabilidade esperada, risco e previsibilidade dos dividendos das ações escolhidas."""
     ipca, _ = inflacao_svc.ipca_anual(db)
-    return svc.analisar(db, [(i.ticker, i.peso or 0.0) for i in req.itens], ipca, req.anos, req.valor)
+    return svc.analisar(db, [(i.ticker, i.peso or 0.0) for i in req.itens], ipca, req.anos, req.valor, horizonte=req.horizonte)
 
 
 @router.get("/montar", response_model=CarteiraResponse)
@@ -26,13 +26,14 @@ def montar_carteira(
     recorrencia_min: float | None = 80.0,
     dy_min: float | None = 4.0,
     apenas_graham: bool = False,
-    anos: int = Query(svc.ANOS_PADRAO, ge=5, le=25),
+    anos: int = Query(svc.ANOS_PADRAO, ge=5, le=svc.ANOS_MAX),
     valor: float | None = Query(None, gt=0),
+    horizonte: int = Query(svc.HORIZONTE_PADRAO, ge=1, le=40),
     db: Session = Depends(get_db),
 ):
     """Monta a carteira pela estratégia escolhida, sobre o cache do screener."""
     ipca, _ = inflacao_svc.ipca_anual(db)
     return svc.montar(
         db, estrategia, ipca, n=n, max_por_setor=max_por_setor, recorrencia_min=recorrencia_min,
-        dy_min=dy_min, apenas_graham=apenas_graham, anos=anos, valor=valor,
+        dy_min=dy_min, apenas_graham=apenas_graham, anos=anos, valor=valor, horizonte=horizonte,
     )

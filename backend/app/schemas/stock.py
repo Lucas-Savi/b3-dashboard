@@ -350,8 +350,9 @@ class CarteiraItem(BaseModel):
 
 class CarteiraRequest(BaseModel):
     itens: list[CarteiraItem]
-    anos: int = Field(10, ge=3, le=25)
+    anos: int = Field(10, ge=3, le=30, description="30 = todo o histórico (desde 2000)")
     valor: float | None = Field(None, gt=0, description="Valor a investir em R$, para estimar a renda")
+    horizonte: int = Field(10, ge=1, le=40, description="Anos da projeção")
 
 
 class CarteiraAcao(BaseModel):
@@ -373,6 +374,24 @@ class CarteiraAcao(BaseModel):
     valorizacao_anual: float | None
     volatilidade: float | None = Field(None, description="Desvio padrão dos retornos anuais, em %")
     pior_ano: float | None
+    historico: list["CarteiraAcaoAno"] = []
+
+
+class CarteiraAcaoAno(BaseModel):
+    ano: int
+    total: float = Field(description="Valorização + dividendos no ano, em %")
+    dividendos: float
+    valorizacao: float
+    sem_proventos: bool = Field(description="Antes do primeiro provento registrado no Yahoo: fora das contas")
+
+
+class CarteiraProjecao(BaseModel):
+    ano: int = Field(description="Anos a partir de hoje (0 = hoje)")
+    base: float = Field(description="Multiplicador do valor investido no cenário mediano")
+    pessimista: float = Field(description="Percentil 10%")
+    otimista: float = Field(description="Percentil 90%")
+    base_real: float = Field(description="Cenário mediano descontada a inflação média do período")
+    dividendos: float | None = Field(None, description="Dividendos do ano, como múltiplo do valor investido")
 
 
 class CarteiraAno(BaseModel):
@@ -417,3 +436,4 @@ class CarteiraResponse(BaseModel):
     retorno_acumulado: float | None = None
     valor_final_historico: float | None = None
     historico: list[CarteiraAno] = []
+    projecao: list[CarteiraProjecao] = []

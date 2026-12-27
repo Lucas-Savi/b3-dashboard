@@ -2,10 +2,14 @@ import { Briefcase, Info, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Area,
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
+  Line,
+  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -20,7 +24,12 @@ import type { CarteiraItem, CarteiraResponse, EstrategiaCarteira, MontarCarteira
 type Modo = "minhas" | "montar";
 
 const STORAGE_KEY = "b3_carteira_itens";
-const PERIODOS = [5, 10, 15];
+// 30 = todo o histórico disponível (o Yahoo tem cotações desde 2000)
+const ANOS_MAX = 30;
+const PERIODOS: [number, string][] = [[5, "5A"], [10, "10A"], [15, "15A"], [20, "20A"], [ANOS_MAX, "Máximo"]];
+const HORIZONTES = [5, 10, 20, 30];
+const VALOR_EXEMPLO = 10000;
+const CORES = ["#3b82f6", "#f59e0b", "#a855f7", "#ec4899", "#14b8a6", "#ef4444", "#84cc16", "#06b6d4", "#f97316", "#8b5cf6"];
 
 const ESTRATEGIAS: { id: EstrategiaCarteira; nome: string; descricao: string }[] = [
   {
@@ -49,6 +58,7 @@ const DEFAULT_MONTAR: MontarCarteiraFilters = {
   apenas_graham: false,
   anos: 10,
   valor: null,
+  horizonte: 10,
 };
 
 function carregarItens(): CarteiraItem[] {
@@ -128,7 +138,283 @@ function Kpi({
   );
 }
 
-function Resultado({ data, onEditar }: { data: CarteiraResponse; onEditar?: () => void }) {
+function corRetorno(v: number): string {
+  // Verde para alta, vermelho para queda, mais forte quanto maior (satura em ±50%)
+  const a = Math.min(Math.abs(v) / 50, 1) * 0.75 + 0.1;
+  return v >= 0 ? `rgba(34, 197, 94, ${a})` : `rgba(239, 68, 68, ${a})`;
+}
+
+function ComportamentoAcoes({ data }: { data: CarteiraResponse }) {
+  const [escalaLog, setEscalaLog] = useState(true);
+  const anos = useMemo(() => {
+    const todos = new Set<number>();
+    data.acoes.forEach((a) => a.historico.forEach((h) => todos.add(h.ano)));
+    return [...todos].sort((a, b) => a - b);
+  }, [data]);
+
+  // R$ 100 investidos no fim do ano anterior ao primeiro ano com dado de cada série
+  const linhas = useMemo(() => {
+    if (data.historico.length === 0) return [];
+    const inicio = data.historico[0].ano - 1;
+    const fim = data.historico[data.historico.length - 1].ano;
+    const valores: Record<string, Record<number, number>> = {};
+    for (const a of data.acoes) {
+      const confiaveis = a.historico.filter((h) => !h.sem_proventos && h.ano > inicio);
+      if (confiaveis.length === 0) continue;
+      let v = 100;
+      const serie: Record<number, number> = { [confiaveis[0].ano - 1]: v };
+      for (const h of confiaveis) {
+        v *= 1 + h.total / 100;
+        serie[h.ano] = v;
+      }
+      valores[a.ticker] = serie;
+    }
+    let v = 100;
+    const carteira: Record<number, number> = { [inicio]: v };
+    for (const h of data.historico) {
+      v *= 1 + h.total / 100;
+      carteira[h.ano] = v;
+    }
+    const pontos: Record<string, number | null>[] = [];
+    for (let ano = inicio; ano <= fim; ano++) {
+      const p: Record<string, number | null> = { ano, Carteira: carteira[ano] ?? null };
+      for (const t of Object.keys(valores)) p[t] = valores[t][ano] ?? null;
+      pontos.push(p);
+    }
+    return pontos;
+  }, [data]);
+
+  if (anos.length === 0) return null;
+  const temSemProventos = data.acoes.some((a) => a.historico.some((h) => h.sem_proventos));
+  const tickers = data.acoes.map((a) => a.ticker);
+
+  return (
+    <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-4">
+      <div className="flex items-baseline justify-between flex-wrap gap-2">
+        <h2 className="text-sm font-semibold text-white">
+          Comportamento de cada ação · R$ 100 investidos (preço + dividendos reinvestidos)
+        </h2>
+        <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
+          <input type="checkbox" checked={escalaLog} onChange={(e) => setEscalaLog(e.target.checked)} className="accent-green-500" />
+          Escala logarítmica (mesma distância = mesma % de alta)
+        </label>
+      </div>
+      <ResponsiveContainer width="100%" height={320}>
+        <LineChart data={linhas} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke="#262626" vertical={false} />
+          <XAxis dataKey="ano" tick={{ fill: "#9ca3af", fontSize: 11 }} stroke="#404040" />
+          <YAxis
+            scale={escalaLog ? "log" : "auto"}
+            domain={escalaLog ? ["auto", "auto"] : [0, "auto"]}
+            allowDataOverflow
+            tick={{ fill: "#9ca3af", fontSize: 11 }}
+            stroke="#404040"
+            tickFormatter={(v: number) => formatNumber(v, 0)}
+          />
+          <ReferenceLine y={100} stroke="#737373" strokeDasharray="3 3" />
+          <Tooltip
+            contentStyle={{ background: "#111827", border: "1px solid #374151", fontSize: 12 }}
+            labelStyle={{ color: "#e5e7eb" }}
+            itemSorter={(item) => -(Number(item.value) || 0)}
+            formatter={(v: number, nome: string) => [formatBRL(v), nome]}
+          />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          {tickers.map((t, i) => (
+            <Line key={t} type="linear" dataKey={t} stroke={CORES[i % CORES.length]} strokeWidth={1.5} dot={false} connectNulls={false} />
+          ))}
+          <Line type="linear" dataKey="Carteira" stroke="#ffffff" strokeWidth={3} dot={false} />
+        </LineChart>
+      </ResponsiveContainer>
+
+      <div>
+        <p className="text-xs text-gray-500 mb-2">
+          Retorno total de cada ano (valorização + dividendos). Passe o mouse para ver a divisão.
+          {temSemProventos &&
+            " Cinza: anos antes do primeiro provento registrado no Yahoo (que só tem proventos da B3 a partir de 2005–2010); esses anos ficam fora das contas para não subestimar o retorno."}
+        </p>
+        <div className="overflow-x-auto">
+          <table className="text-xs border-separate border-spacing-0.5">
+            <thead>
+              <tr>
+                <th className="px-2 py-1 text-left text-gray-500 font-medium sticky left-0 bg-gray-900">Ação</th>
+                {anos.map((ano) => (
+                  <th key={ano} className="px-1 py-1 text-gray-500 font-medium">{String(ano).slice(2)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.acoes.map((a) => {
+                const porAno = new Map(a.historico.map((h) => [h.ano, h]));
+                return (
+                  <tr key={a.ticker}>
+                    <td className="px-2 py-1 font-bold text-green-400 sticky left-0 bg-gray-900">{a.ticker}</td>
+                    {anos.map((ano) => {
+                      const h = porAno.get(ano);
+                      if (!h) return <td key={ano} className="px-1 py-1 text-center text-gray-700">·</td>;
+                      return (
+                        <td
+                          key={ano}
+                          title={`${a.ticker} ${ano}: valorização ${formatPercent(h.valorizacao)} + dividendos ${formatPercent(h.dividendos)}${h.sem_proventos ? " (sem dado de proventos)" : ""}`}
+                          className={`px-1 py-1 text-center rounded min-w-[40px] ${h.sem_proventos ? "text-gray-500 italic" : "text-white"}`}
+                          style={{ background: h.sem_proventos ? "#1f2937" : corRetorno(h.total) }}
+                        >
+                          {formatNumber(h.total, 0)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+              <tr>
+                <td className="px-2 py-1 font-bold text-white sticky left-0 bg-gray-900">Carteira</td>
+                {anos.map((ano) => {
+                  const h = data.historico.find((x) => x.ano === ano);
+                  if (!h) return <td key={ano} className="px-1 py-1 text-center text-gray-700">·</td>;
+                  return (
+                    <td
+                      key={ano}
+                      title={`Carteira ${ano}: valorização ${formatPercent(h.valorizacao)} + dividendos ${formatPercent(h.dividendos)}`}
+                      className="px-1 py-1 text-center rounded font-semibold text-white"
+                      style={{ background: corRetorno(h.total) }}
+                    >
+                      {formatNumber(h.total, 0)}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Projecao({
+  data,
+  horizonte,
+  setHorizonte,
+}: {
+  data: CarteiraResponse;
+  horizonte: number;
+  setHorizonte: (h: number) => void;
+}) {
+  if (data.projecao.length === 0) return null;
+  const valor = data.valor ?? VALOR_EXEMPLO;
+  const pontos = data.projecao.map((p) => ({
+    ano: p.ano,
+    faixa: [p.pessimista * valor, p.otimista * valor] as [number, number],
+    base: p.base * valor,
+    real: p.base_real * valor,
+  }));
+  // O otimista cresce muito mais rápido que o base; corta o eixo para o cenário base não ficar achatado
+  const ultimo = pontos[pontos.length - 1];
+  const topo = Math.min(ultimo.faixa[1], ultimo.base * 2.5);
+  const marcos = data.projecao.filter((p) => p.ano > 0 && (p.ano === 1 || p.ano % 5 === 0 || p.ano === horizonte));
+  const th = "px-3 py-1.5 text-left text-xs font-medium text-gray-500 whitespace-nowrap";
+  const td = "px-3 py-1.5 text-sm text-gray-300 whitespace-nowrap";
+
+  return (
+    <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-3">
+      <div className="flex items-baseline justify-between flex-wrap gap-2">
+        <h2 className="text-sm font-semibold text-white">
+          Projeção se a carteira repetir o histórico de {data.ano_inicio}–{data.ano_fim}
+          {data.valor === null && (
+            <span className="text-gray-500 font-normal"> · exemplo com {formatBRL(VALOR_EXEMPLO)}</span>
+          )}
+        </h2>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-gray-400">Horizonte</span>
+          {HORIZONTES.map((h) => (
+            <button
+              key={h}
+              onClick={() => setHorizonte(h)}
+              aria-pressed={horizonte === h}
+              className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                horizonte === h ? "bg-green-700 border-green-600 text-white" : "border-gray-700 text-gray-400 hover:text-white"
+              }`}
+            >
+              {h} anos
+            </button>
+          ))}
+        </div>
+      </div>
+      <ResponsiveContainer width="100%" height={280}>
+        <ComposedChart data={pontos} margin={{ top: 8, right: 8, left: 16, bottom: 0 }}>
+          <CartesianGrid stroke="#262626" vertical={false} />
+          <XAxis dataKey="ano" tick={{ fill: "#9ca3af", fontSize: 11 }} stroke="#404040" tickFormatter={(a: number) => `+${a}a`} />
+          <YAxis
+            domain={[0, topo]}
+            allowDataOverflow
+            tick={{ fill: "#9ca3af", fontSize: 11 }}
+            stroke="#404040"
+            tickFormatter={(v: number) => (v >= 1e6 ? `${formatNumber(v / 1e6, 1)} mi` : `${formatNumber(v / 1e3, 0)} mil`)}
+          />
+          <Tooltip
+            contentStyle={{ background: "#111827", border: "1px solid #374151", fontSize: 12 }}
+            labelStyle={{ color: "#e5e7eb" }}
+            labelFormatter={(a: number) => `Daqui a ${a} ${a === 1 ? "ano" : "anos"}`}
+            formatter={(v: number | [number, number], nome: string) =>
+              Array.isArray(v) ? [`${formatBRL(v[0])} a ${formatBRL(v[1])}`, nome] : [formatBRL(v), nome]
+            }
+          />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Area dataKey="faixa" name="Faixa (pessimista a otimista)" stroke="none" fill="#22c55e" fillOpacity={0.15} />
+          <Line dataKey="base" name="Cenário base" stroke="#22c55e" strokeWidth={2.5} dot={false} />
+          <Line dataKey="real" name="Base em reais de hoje" stroke="#9ca3af" strokeDasharray="5 4" strokeWidth={1.5} dot={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+      <div className="overflow-x-auto">
+        <table className="text-gray-300">
+          <thead>
+            <tr>
+              <th className={th}>Daqui a</th>
+              <th className={th}>Pessimista</th>
+              <th className={th}>Base</th>
+              <th className={th}>Otimista</th>
+              <th className={th}>Base em reais de hoje</th>
+              <th className={th}>Dividendos no ano (base)</th>
+              <th className={th}>Por mês</th>
+            </tr>
+          </thead>
+          <tbody>
+            {marcos.map((p) => (
+              <tr key={p.ano}>
+                <td className={`${td} text-gray-400`}>{p.ano} {p.ano === 1 ? "ano" : "anos"}</td>
+                <td className={td}>{formatBRL(p.pessimista * valor)}</td>
+                <td className={`${td} font-semibold text-green-400`}>{formatBRL(p.base * valor)}</td>
+                <td className={td}>{formatBRL(p.otimista * valor)}</td>
+                <td className={td}>{formatBRL(p.base_real * valor)}</td>
+                <td className={td}>{p.dividendos !== null ? formatBRL(p.dividendos * valor) : "—"}</td>
+                <td className={td}>{p.dividendos !== null ? formatBRL((p.dividendos * valor) / 12) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-gray-600">
+        Base: cresce {formatPercent(data.retorno_esperado)} ao ano, com os dividendos reinvestidos. A faixa vem da
+        oscilação de cada ano no histórico e se abre com o tempo: há 10% de chance de ficar abaixo do pessimista e
+        10% de passar do otimista, se o futuro se parecer com o passado (o gráfico corta o topo da faixa; os valores
+        estão na tabela). Dividendos do ano = patrimônio no início do
+        ano × DY esperado ({formatPercent(data.dy_esperado)}). "Reais de hoje" desconta a inflação média do período (
+        {formatPercent(data.inflacao_anual)} a.a.). Não é promessa: o passado da bolsa não garante o futuro.
+      </p>
+    </div>
+  );
+}
+
+function Resultado({
+  data,
+  onEditar,
+  horizonte,
+  setHorizonte,
+}: {
+  data: CarteiraResponse;
+  onEditar?: () => void;
+  horizonte: number;
+  setHorizonte: (h: number) => void;
+}) {
   if (data.acoes.length === 0) {
     return (
       <div className="bg-gray-900 border border-gray-800 rounded-xl p-8 text-center text-gray-500">
@@ -255,6 +541,10 @@ function Resultado({ data, onEditar }: { data: CarteiraResponse; onEditar?: () =
         </div>
       )}
 
+      <ComportamentoAcoes data={data} />
+
+      <Projecao data={data} horizonte={horizonte} setHorizonte={setHorizonte} />
+
       <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-4 pt-3">
           <h2 className="text-sm font-semibold text-white">
@@ -332,15 +622,19 @@ function EscolherAcoes({
   setItens,
   anos,
   valor,
+  horizonte,
+  setHorizonte,
 }: {
   itens: CarteiraItem[];
   setItens: (f: (prev: CarteiraItem[]) => CarteiraItem[]) => void;
   anos: number;
   valor: number | null;
+  horizonte: number;
+  setHorizonte: (h: number) => void;
 }) {
   const [novo, setNovo] = useState("");
   const { data: todas } = useScreener({});
-  const { data, isFetching, error } = useAnalisarCarteira(itens, anos, valor);
+  const { data, isFetching, error } = useAnalisarCarteira(itens, anos, valor, horizonte);
   const opcoes = useMemo(
     () => [...(todas ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker)),
     [todas],
@@ -447,7 +741,7 @@ function EscolherAcoes({
           </p>
         )}
         {error && <p className="text-sm text-red-400 mb-2">{(error as Error).message}</p>}
-        {itens.length > 0 && data && <Resultado data={data} />}
+        {itens.length > 0 && data && <Resultado data={data} horizonte={horizonte} setHorizonte={setHorizonte} />}
       </div>
     </div>
   );
@@ -456,10 +750,12 @@ function EscolherAcoes({
 function MontarCarteira({
   filters,
   setFilters,
+  setHorizonte,
   onEditar,
 }: {
   filters: MontarCarteiraFilters;
   setFilters: (f: (prev: MontarCarteiraFilters) => MontarCarteiraFilters) => void;
+  setHorizonte: (h: number) => void;
   onEditar: (itens: CarteiraItem[]) => void;
 }) {
   const { data, isFetching, error } = useMontarCarteira(filters);
@@ -530,7 +826,9 @@ function MontarCarteira({
             Pesos iguais.
           </p>
           <button
-            onClick={() => setFilters((f) => ({ ...DEFAULT_MONTAR, estrategia: f.estrategia, anos: f.anos, valor: f.valor }))}
+            onClick={() =>
+              setFilters((f) => ({ ...DEFAULT_MONTAR, estrategia: f.estrategia, anos: f.anos, valor: f.valor, horizonte: f.horizonte }))
+            }
             className="w-full text-xs text-gray-500 hover:text-gray-300 transition-colors py-1"
           >
             Restaurar regras
@@ -547,6 +845,8 @@ function MontarCarteira({
           {data && (
             <Resultado
               data={data}
+              horizonte={filters.horizonte}
+              setHorizonte={setHorizonte}
               onEditar={() => onEditar(data.acoes.map((a) => ({ ticker: a.ticker, peso: null })))}
             />
           )}
@@ -561,6 +861,7 @@ export default function CarteiraRecomendada() {
   const [itens, setItens] = useState<CarteiraItem[]>(carregarItens);
   const [anos, setAnos] = useState(10);
   const [valor, setValor] = useState<number | null>(null);
+  const [horizonte, setHorizonte] = useState(10);
   const [montar, setMontar] = useState<MontarCarteiraFilters>(DEFAULT_MONTAR);
 
   const { data: status } = useScreenerStatus();
@@ -574,8 +875,10 @@ export default function CarteiraRecomendada() {
 
   // Período e valor valem para os dois modos
   useEffect(() => {
-    setMontar((f) => (f.anos === anos && f.valor === valor ? f : { ...f, anos, valor }));
-  }, [anos, valor]);
+    setMontar((f) =>
+      f.anos === anos && f.valor === valor && f.horizonte === horizonte ? f : { ...f, anos, valor, horizonte },
+    );
+  }, [anos, valor, horizonte]);
 
   return (
     <div className="space-y-6">
@@ -650,16 +953,17 @@ export default function CarteiraRecomendada() {
         <div>
           <p className="text-xs text-gray-400 mb-1">Período (anos completos)</p>
           <div className="flex gap-2">
-            {PERIODOS.map((p) => (
+            {PERIODOS.map(([p, nome]) => (
               <button
                 key={p}
                 onClick={() => setAnos(p)}
                 aria-pressed={anos === p}
+                title={p === ANOS_MAX ? "Todo o histórico disponível de cada ação" : undefined}
                 className={`text-xs px-3 py-1.5 rounded border transition-colors ${
                   anos === p ? "bg-green-700 border-green-600 text-white" : "border-gray-700 text-gray-400 hover:text-white"
                 }`}
               >
-                {p}A
+                {nome}
               </button>
             ))}
           </div>
@@ -687,13 +991,21 @@ export default function CarteiraRecomendada() {
         <MontarCarteira
           filters={montar}
           setFilters={setMontar}
+          setHorizonte={setHorizonte}
           onEditar={(novos) => {
             setItens(() => novos);
             setModo("minhas");
           }}
         />
       ) : (
-        <EscolherAcoes itens={itens} setItens={setItens} anos={anos} valor={valor} />
+        <EscolherAcoes
+          itens={itens}
+          setItens={setItens}
+          anos={anos}
+          valor={valor}
+          horizonte={horizonte}
+          setHorizonte={setHorizonte}
+        />
       )}
     </div>
   );

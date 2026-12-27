@@ -117,8 +117,8 @@ export const api = {
   getParCorrelacao: (base: string, alvo: string, frequencia: FrequenciaCorrelacao, anos: number | null) =>
     get<ParCorrelacao>(`/correlacao/par?${paramsCorrelacao({ base, alvo, frequencia, anos })}`),
 
-  analisarCarteira: (itens: CarteiraItem[], anos: number, valor: number | null) =>
-    post<CarteiraResponse>("/carteira/analisar", { itens, anos, valor }),
+  analisarCarteira: (itens: CarteiraItem[], anos: number, valor: number | null, horizonte: number) =>
+    post<CarteiraResponse>("/carteira/analisar", { itens, anos, valor, horizonte }),
 
   montarCarteira: (filters: MontarCarteiraFilters) => {
     const params = new URLSearchParams();
