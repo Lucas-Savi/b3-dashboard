@@ -354,3 +354,87 @@ export interface GovernosResponse {
   governos: GovernoResumo[];
   setores: SetorGoverno[];
 }
+
+// Aba "Carteira recomendada"
+export type EstrategiaCarteira = "rentabilidade" | "risco" | "recorrencia";
+
+export interface CarteiraItem {
+  ticker: string;
+  peso: number | null;
+}
+
+export interface CarteiraAcao {
+  ticker: string;
+  company_name: string | null;
+  setor: string;
+  price: number | null;
+  pl: number | null;
+  aprovado_graham: boolean;
+  peso: number;
+  dy_esperado: number | null;
+  dy_12m: number | null;
+  recorrencia: number | null;
+  estabilidade: number | null;
+  previsibilidade: number | null;
+  anos: number;
+  retorno_total_anual: number | null;
+  retorno_real_anual: number | null;
+  valorizacao_anual: number | null;
+  volatilidade: number | null;
+  pior_ano: number | null;
+}
+
+export interface CarteiraAno {
+  ano: number;
+  total: number;
+  dividendos: number;
+  valorizacao: number;
+  ipca: number | null;
+  real: number | null;
+  cobertura: number;
+}
+
+export interface CarteiraResponse {
+  estrategia: EstrategiaCarteira | null;
+  candidatas: number | null;
+  anos: number;
+  ultimo_ano: number;
+  acoes: CarteiraAcao[];
+  nao_encontrados: string[];
+  dy_esperado: number | null;
+  recorrencia: number | null;
+  estabilidade: number | null;
+  valor: number | null;
+  renda_anual: number | null;
+  renda_mensal: number | null;
+  correlacao_media: number | null;
+  anos_com_dado: number | null;
+  ano_inicio: number | null;
+  ano_fim: number | null;
+  retorno_esperado: number | null;
+  valorizacao_anual: number | null;
+  inflacao_anual: number | null;
+  retorno_real_esperado: number | null;
+  volatilidade: number | null;
+  faixa_min: number | null;
+  faixa_max: number | null;
+  pior_ano: number | null;
+  melhor_ano: number | null;
+  anos_negativos: number | null;
+  estabilidade_renda: number | null;
+  anos_sem_dividendo: number | null;
+  retorno_acumulado: number | null;
+  valor_final_historico: number | null;
+  historico: CarteiraAno[];
+}
+
+export interface MontarCarteiraFilters {
+  estrategia: EstrategiaCarteira;
+  n: number;
+  max_por_setor: number;
+  recorrencia_min: number | null;
+  dy_min: number | null;
+  apenas_graham: boolean;
+  anos: number;
+  valor: number | null;
+}

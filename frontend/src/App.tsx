@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
+import CarteiraRecomendada from "./pages/CarteiraRecomendada";
 import CorrelacaoSetores from "./pages/CorrelacaoSetores";
 import SetoresGovernos from "./pages/SetoresGovernos";
 import DividendRanking from "./pages/DividendRanking";
@@ -21,6 +22,7 @@ export default function App() {
         <Route path="/investidor-inteligente" element={<InvestidorInteligente />} />
         <Route path="/correlacao" element={<CorrelacaoSetores />} />
         <Route path="/governos" element={<SetoresGovernos />} />
+        <Route path="/carteira" element={<CarteiraRecomendada />} />
       </Route>
     </Routes>
   );

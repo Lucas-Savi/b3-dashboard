@@ -1,4 +1,7 @@
 import type {
+  CarteiraItem,
+  CarteiraResponse,
+  MontarCarteiraFilters,
   ComposicaoSetor,
   CorrelacaoResponse,
   CorrelacaoStatus,
@@ -28,6 +31,16 @@ const BASE = "/api";
 
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`);
+  if (!res.ok) throw new Error(`Erro ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   if (!res.ok) throw new Error(`Erro ${res.status}: ${await res.text()}`);
   return res.json();
 }
@@ -103,6 +116,17 @@ export const api = {
 
   getParCorrelacao: (base: string, alvo: string, frequencia: FrequenciaCorrelacao, anos: number | null) =>
     get<ParCorrelacao>(`/correlacao/par?${paramsCorrelacao({ base, alvo, frequencia, anos })}`),
+
+  analisarCarteira: (itens: CarteiraItem[], anos: number, valor: number | null) =>
+    post<CarteiraResponse>("/carteira/analisar", { itens, anos, valor }),
+
+  montarCarteira: (filters: MontarCarteiraFilters) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== null && value !== undefined) params.set(key, String(value));
+    }
+    return get<CarteiraResponse>(`/carteira/montar?${params.toString()}`);
+  },
 
   // lados: só os mandatos com classificação trocada, ex.: { temer: "fora" }
   getGovernos: (medida: MedidaGoverno, lados: Record<string, LadoGoverno>) => {

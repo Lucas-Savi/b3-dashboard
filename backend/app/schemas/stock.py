@@ -338,3 +338,82 @@ class GovernosResponse(BaseModel):
     p_significativo: float
     governos: list[GovernoResumo]
     setores: list[SetorGoverno]
+
+
+# ---------------------------------------------------------------- Carteira recomendada
+
+
+class CarteiraItem(BaseModel):
+    ticker: str
+    peso: float | None = Field(None, description="Peso em %; vazio = divide igualmente o que falta para 100%")
+
+
+class CarteiraRequest(BaseModel):
+    itens: list[CarteiraItem]
+    anos: int = Field(10, ge=3, le=25)
+    valor: float | None = Field(None, gt=0, description="Valor a investir em R$, para estimar a renda")
+
+
+class CarteiraAcao(BaseModel):
+    ticker: str
+    company_name: str | None
+    setor: str
+    price: float | None
+    pl: float | None
+    aprovado_graham: bool
+    peso: float = Field(description="% da carteira")
+    dy_esperado: float | None = Field(None, description="DY 5A, ou DY 12M sem 5 anos de histórico")
+    dy_12m: float | None
+    recorrencia: float | None
+    estabilidade: float | None
+    previsibilidade: float | None = Field(None, description="Média de recorrência e estabilidade")
+    anos: int
+    retorno_total_anual: float | None
+    retorno_real_anual: float | None
+    valorizacao_anual: float | None
+    volatilidade: float | None = Field(None, description="Desvio padrão dos retornos anuais, em %")
+    pior_ano: float | None
+
+
+class CarteiraAno(BaseModel):
+    ano: int
+    total: float
+    dividendos: float
+    valorizacao: float
+    ipca: float | None
+    real: float | None
+    cobertura: float = Field(description="% do peso da carteira com cotação no ano")
+
+
+class CarteiraResponse(BaseModel):
+    estrategia: str | None = None
+    candidatas: int | None = None
+    anos: int
+    ultimo_ano: int
+    acoes: list[CarteiraAcao]
+    nao_encontrados: list[str] = []
+    dy_esperado: float | None = None
+    recorrencia: float | None = None
+    estabilidade: float | None = None
+    valor: float | None = None
+    renda_anual: float | None = None
+    renda_mensal: float | None = None
+    correlacao_media: float | None = None
+    anos_com_dado: int | None = None
+    ano_inicio: int | None = None
+    ano_fim: int | None = None
+    retorno_esperado: float | None = Field(None, description="Média anual composta do retorno total da carteira")
+    valorizacao_anual: float | None = None
+    inflacao_anual: float | None = None
+    retorno_real_esperado: float | None = None
+    volatilidade: float | None = None
+    faixa_min: float | None = None
+    faixa_max: float | None = None
+    pior_ano: float | None = None
+    melhor_ano: float | None = None
+    anos_negativos: int | None = None
+    estabilidade_renda: float | None = Field(None, description="100 × (1 − CV dos dividendos anuais da carteira)")
+    anos_sem_dividendo: int | None = None
+    retorno_acumulado: float | None = None
+    valor_final_historico: float | None = None
+    historico: list[CarteiraAno] = []
