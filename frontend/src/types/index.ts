@@ -494,3 +494,69 @@ export interface MontarCarteiraFilters {
   inflacao: number | null;
   semente: number;
 }
+
+// Aba "Carteira" → "Aportes mensais"
+export interface AporteItem {
+  ticker: string;
+  valor: number | null;
+  pct_aporte: number | null;
+}
+
+export interface AporteAcao {
+  ticker: string;
+  company_name: string | null;
+  valor_inicial: number;
+  pct_aporte: number;
+  aporte_mensal: number;
+  dy_esperado: number | null;
+  anos: number;
+}
+
+export interface AporteAno {
+  ano: number;
+  patrimonio: number;
+  patrimonio_real: number;
+  aportado: number;
+  aportado_real: number;
+  aporte_mensal: number;
+  renda_mensal: number;
+  renda_mensal_real: number;
+}
+
+export interface AporteComposicao {
+  ticker: string;
+  inicial: number;
+  aportado: number;
+  final: number;
+  final_real: number;
+  peso_final: number;
+  retorno_anual: number;
+}
+
+export interface AportesResponse {
+  anos: number;
+  horizonte: number;
+  nao_encontrados: string[];
+  acoes: AporteAcao[];
+  simulacoes: number | null;
+  anos_historicos: number | null;
+  base: AporteAno[];
+  composicao: AporteComposicao[];
+  percentis_real: PercentisAno[];
+  prob_abaixo_aportado_real: number | null;
+  prob_abaixo_aportado_nominal: number | null;
+  prob_dobrar_aportado_real: number | null;
+  renda_mensal_final_real: Record<string, number> | null;
+  inflacao_esperada_anual: number | null;
+  fonte_inflacao_esperada: string | null;
+}
+
+export interface AportesRequest {
+  itens: AporteItem[];
+  aporte_mensal: number;
+  corrigir_aporte: boolean;
+  anos: number;
+  horizonte: number;
+  inflacao: number | null;
+  semente: number;
+}

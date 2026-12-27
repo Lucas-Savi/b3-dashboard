@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { CarteiraItem, MontarCarteiraFilters } from "../types";
+import type { AportesRequest, CarteiraItem, MontarCarteiraFilters } from "../types";
 
 export function useAnalisarCarteira(
   itens: CarteiraItem[],
@@ -23,6 +23,16 @@ export function useMontarCarteira(filters: MontarCarteiraFilters) {
   return useQuery({
     queryKey: ["carteira-montar", filters],
     queryFn: () => api.montarCarteira(filters),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+export function useAportes(req: AportesRequest) {
+  return useQuery({
+    queryKey: ["carteira-aportes", req],
+    queryFn: () => api.simularAportes(req),
+    enabled: req.itens.length > 0 && req.aporte_mensal > 0,
     placeholderData: keepPreviousData,
     staleTime: 0,
   });

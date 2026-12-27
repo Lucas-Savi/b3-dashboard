@@ -481,3 +481,71 @@ class CarteiraResponse(BaseModel):
     )
     fonte_inflacao_esperada: str | None = None
     monte_carlo: MonteCarlo | None = None
+
+
+# ---------------------------------------------------------------- Aportes mensais
+
+
+class AporteItem(BaseModel):
+    ticker: str
+    valor: float | None = Field(None, ge=0, description="Valor já investido na ação, em R$")
+    pct_aporte: float | None = Field(None, ge=0, description="% do aporte mensal; vazio = divide o que falta para 100%")
+
+
+class AportesRequest(BaseModel):
+    itens: list[AporteItem]
+    aporte_mensal: float = Field(gt=0, description="Aporte de cada mês, em R$")
+    corrigir_aporte: bool = Field(True, description="Aumentar o aporte a cada ano pelo IPCA esperado")
+    anos: int = Field(10, ge=3, le=30)
+    horizonte: int = Field(10, ge=1, le=40)
+    inflacao: float | None = Field(None, ge=-5, le=50)
+    semente: int = Field(0, ge=0)
+
+
+class AporteAcao(BaseModel):
+    ticker: str
+    company_name: str | None
+    valor_inicial: float
+    pct_aporte: float
+    aporte_mensal: float = Field(description="Parte do primeiro aporte que vai para a ação, em R$")
+    dy_esperado: float | None
+    anos: int = Field(description="Anos com dado no período")
+
+
+class AporteAno(BaseModel):
+    ano: int
+    patrimonio: float
+    patrimonio_real: float
+    aportado: float = Field(description="Valor inicial + aportes até o ano (nominal)")
+    aportado_real: float
+    aporte_mensal: float = Field(description="Aporte de cada mês a partir deste ponto (corrigido pela inflação)")
+    renda_mensal: float = Field(description="Dividendos por mês no ano seguinte (DY esperado)")
+    renda_mensal_real: float
+
+
+class AporteComposicao(BaseModel):
+    ticker: str
+    inicial: float
+    aportado: float
+    final: float
+    final_real: float
+    peso_final: float
+    retorno_anual: float = Field(description="Média anual composta usada no cenário base, em %")
+
+
+class AportesResponse(BaseModel):
+    anos: int
+    horizonte: int
+    nao_encontrados: list[str] = []
+    acoes: list[AporteAcao] = []
+    simulacoes: int | None = None
+    anos_historicos: int | None = None
+    base: list[AporteAno] = []
+    composicao: list[AporteComposicao] = []
+    percentis_real: list[PercentisAno] = []
+    prob_abaixo_aportado_real: float | None = None
+    prob_abaixo_aportado_nominal: float | None = None
+    prob_dobrar_aportado_real: float | None = None
+    renda_mensal_final_real: dict[str, float] | None = None
+    inflacao_esperada_anual: float | None = None
+    fonte_inflacao_esperada: str | None = None

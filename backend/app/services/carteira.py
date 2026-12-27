@@ -31,6 +31,7 @@ from statistics import mean, pstdev, stdev
 from sqlalchemy.orm import Session
 
 from app.models.stock import ScreenerEntry
+from app.services import aportes as aportes_svc
 from app.services import monte_carlo
 from app.services.ranking import dy_base
 from app.services.setores import SETORES
@@ -492,3 +493,84 @@ def montar(
 
     analise = analisar(db, [(e.ticker, 1.0) for e, _ in escolhidas], ipca, anos, valor, ultimo_ano, horizonte, inflacao_futura, semente)
     return analise | {"estrategia": estrategia, "candidatas": len(candidatas)}
+
+
+def simular_aportes(
+    db: Session,
+    itens: list[tuple[str, float, float | None]],
+    aporte_mensal: float,
+    ipca: dict[int, float],
+    anos: int = ANOS_PADRAO,
+    horizonte: int = HORIZONTE_PADRAO,
+    inflacao_futura: list[float] | None = None,
+    corrigir_aporte: bool = True,
+    semente: int = 0,
+    ultimo_ano: int | None = None,
+) -> dict:
+    """
+    itens: [(ticker, valor já investido em R$, % do aporte)]. % vazio = divide igualmente o que
+    falta para 100%; se passar de 100%, tudo é reescalado.
+    """
+    ultimo_ano = ultimo_ano or datetime.now().year - 1
+    janela = _janela(anos, ultimo_ano)
+    entradas: list[tuple[ScreenerEntry, float, float | None]] = []
+    nao_encontrados: list[str] = []
+    vistos: set[str] = set()
+    for ticker, valor, pct in itens:
+        ticker = ticker.strip().upper()
+        if not ticker or ticker in vistos:
+            continue
+        vistos.add(ticker)
+        e = db.get(ScreenerEntry, ticker)
+        if e is None:
+            nao_encontrados.append(ticker)
+        else:
+            entradas.append((e, max(valor or 0.0, 0.0), pct if pct is not None and pct > 0 else None))
+    resposta: dict = {"anos": anos, "horizonte": horizonte, "nao_encontrados": nao_encontrados, "acoes": []}
+    if not entradas:
+        return resposta
+
+    informado = sum(p for _, _, p in entradas if p is not None)
+    sem_pct = sum(1 for _, _, p in entradas if p is None)
+    resto = (max(0.0, 100.0 - informado) / sem_pct if informado > 0 else 100.0 / sem_pct) if sem_pct else 0.0
+    pcts = [resto if p is None else p for _, _, p in entradas]
+    soma = sum(pcts) or 1.0
+    pesos = [p / soma for p in pcts]
+
+    series = [_por_ano(e, janela) for e, _, _ in entradas]
+    anos_ipca = [a for a in janela if a in ipca]
+    inflacao_hist = (
+        math.prod(1 + ipca[a] / 100 for a in anos_ipca) ** (1 / len(anos_ipca)) - 1 if anos_ipca else 0.04
+    )
+    futura = (inflacao_futura or [])[:horizonte]
+    resultado = aportes_svc.simular_aportes(
+        series,
+        [v for _, v, _ in entradas],
+        pesos,
+        [dy_base(e) for e, _, _ in entradas],
+        aporte_mensal,
+        horizonte,
+        futura,
+        inflacao_hist,
+        corrigir_aporte,
+        semente,
+    )
+    resposta["acoes"] = [
+        {
+            "ticker": e.ticker,
+            "company_name": e.company_name,
+            "valor_inicial": v,
+            "pct_aporte": round(w * 100, 2),
+            "aporte_mensal": round(aporte_mensal * w, 2),
+            "dy_esperado": dy_base(e),
+            "anos": len(s),
+        }
+        for (e, v, _), w, s in zip(entradas, pesos, series)
+    ]
+    if futura:
+        resposta["inflacao_esperada_anual"] = _pct(math.prod(1 + i / 100 for i in futura) ** (1 / len(futura)) - 1)
+    if resultado:
+        for c in resultado["composicao"]:
+            c["ticker"] = entradas[c.pop("indice")][0].ticker
+        resposta |= resultado
+    return resposta

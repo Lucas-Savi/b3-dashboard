@@ -17,12 +17,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useAnalisarCarteira, useMontarCarteira } from "../hooks/useCarteira";
+import { useAnalisarCarteira, useAportes, useMontarCarteira } from "../hooks/useCarteira";
 import { useRefreshScreener, useScreener, useScreenerStatus } from "../hooks/useScreener";
 import { formatBRL, formatNumber, formatPercent } from "../lib/formatters";
 import type { CarteiraItem, CarteiraResponse, EstrategiaCarteira, MontarCarteiraFilters } from "../types";
 
-type Modo = "minhas" | "montar";
+type Modo = "minhas" | "montar" | "aportes";
 
 // Valor investido (R$) em cada ação; a chave antiga guardava pesos em %
 const STORAGE_KEY = "b3_carteira_valores";
@@ -33,7 +33,11 @@ const VALOR_POR_ACAO = 10000;
 interface ItemValor {
   ticker: string;
   valor: number | null;
+  // % do aporte mensal que vai para a ação (aba "Aportes mensais"); vazio = divide o resto
+  pctAporte?: number | null;
 }
+
+const STORAGE_APORTE = "b3_carteira_aporte";
 // 30 = todo o histórico disponível (o Yahoo tem cotações desde 2000)
 const ANOS_MAX = 30;
 const PERIODOS: [number, string][] = [[5, "5A"], [10, "10A"], [15, "15A"], [20, "20A"], [ANOS_MAX, "Máximo"]];
@@ -1116,6 +1120,383 @@ function EscolherAcoes({
   );
 }
 
+function carregarAporte(): { valor: number; corrigir: boolean } {
+  try {
+    const salvo = localStorage.getItem(STORAGE_APORTE);
+    if (salvo) return JSON.parse(salvo) as { valor: number; corrigir: boolean };
+  } catch {
+    // ignora cache corrompido
+  }
+  return { valor: 5000, corrigir: true };
+}
+
+function AportesMensais({
+  itens,
+  setItens,
+  anos,
+  horizonte,
+  setHorizonte,
+  irParaEscolher,
+}: {
+  itens: ItemValor[];
+  setItens: (f: (prev: ItemValor[]) => ItemValor[]) => void;
+  anos: number;
+  horizonte: number;
+  setHorizonte: (h: number) => void;
+  irParaEscolher: () => void;
+}) {
+  const [aporte, setAporte] = useState(carregarAporte);
+  const [real, setReal] = useState(true);
+  const { inflacao, semente, setSemente } = useContext(InflacaoContext);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_APORTE, JSON.stringify(aporte));
+  }, [aporte]);
+
+  const req = useMemo(
+    () => ({
+      itens: itens.map((i) => ({ ticker: i.ticker, valor: i.valor ?? 0, pct_aporte: i.pctAporte ?? null })),
+      aporte_mensal: aporte.valor,
+      corrigir_aporte: aporte.corrigir,
+      anos,
+      horizonte,
+      inflacao,
+      semente,
+    }),
+    [itens, aporte, anos, horizonte, inflacao, semente],
+  );
+  const { data, isFetching, error } = useAportes(req);
+  const somaPct = itens.reduce((s, i) => s + (i.pctAporte ?? 0), 0);
+  const pctEfetivo = new Map((data?.acoes ?? []).map((a) => [a.ticker, a.pct_aporte]));
+
+  if (itens.length === 0) {
+    return (
+      <div className="bg-gray-900 border border-gray-800 rounded-xl p-8 text-center text-gray-500">
+        Escolha as ações primeiro em{" "}
+        <button onClick={irParaEscolher} className="text-green-400 hover:text-green-300">
+          Escolher ações
+        </button>{" "}
+        (ou monte uma carteira e clique em "Ajustar estas ações"). Os aportes usam as mesmas ações.
+      </div>
+    );
+  }
+
+  const ultimo = data?.base[data.base.length - 1];
+  const marcos = (data?.base ?? []).filter((p) => p.ano > 0 && (p.ano === 1 || p.ano % 5 === 0 || p.ano === horizonte));
+  const pontos = (data?.base ?? []).map((p, i) => {
+    const mc = data?.percentis_real[i];
+    return {
+      ano: p.ano,
+      aportado: real ? p.aportado_real : p.aportado,
+      patrimonio: real ? p.patrimonio_real : p.patrimonio,
+      faixa90: mc && real ? ([mc.p5, mc.p95] as [number, number]) : undefined,
+      faixa50: mc && real ? ([mc.p25, mc.p75] as [number, number]) : undefined,
+      mediana: mc && real ? mc.p50 : undefined,
+    };
+  });
+  const topo = data && data.percentis_real.length > 0 && real
+    ? Math.max(data.percentis_real[data.percentis_real.length - 1].p75 * 1.3, ultimo?.patrimonio_real ?? 0)
+    : (ultimo?.patrimonio ?? 0) * 1.1;
+  const anoAtual = new Date().getFullYear();
+  const th = "px-2 py-1.5 text-left text-xs font-medium text-gray-500 whitespace-nowrap";
+  const td = "px-2 py-1.5 text-xs text-gray-300 whitespace-nowrap";
+  const abrev = (x: number) => (x >= 1e6 ? `${formatNumber(x / 1e6, 1)} mi` : `${formatNumber(x / 1e3, 0)} mil`);
+
+  return (
+    <div className="flex gap-6 items-start flex-col lg:flex-row">
+      <aside className="w-full lg:w-80 shrink-0 bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4">
+        <h2 className="text-sm font-semibold text-white">Aporte mensal</h2>
+        <NumberInput
+          label="Valor do aporte por mês (R$)"
+          value={aporte.valor}
+          onChange={(v) => setAporte((a) => ({ ...a, valor: v !== null && v > 0 ? v : 0 }))}
+          step="500"
+          placeholder="5000"
+        />
+        <label className="flex items-start gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={aporte.corrigir}
+            onChange={(e) => setAporte((a) => ({ ...a, corrigir: e.target.checked }))}
+            className="w-4 h-4 accent-green-500 mt-0.5"
+          />
+          <span className="text-sm text-gray-300">
+            Corrigir o aporte pela inflação
+            <span className="block text-xs text-gray-600">Sobe todo ano pelo IPCA esperado (mesmo poder de compra)</span>
+          </span>
+        </label>
+
+        <div className="space-y-2">
+          <div className="flex text-xs text-gray-500">
+            <span className="flex-1">Ação</span>
+            <span className="w-16 text-right">% aporte</span>
+            <span className="w-24 text-right">Por mês</span>
+          </div>
+          {itens.map((item) => {
+            const efetivo = pctEfetivo.get(item.ticker);
+            return (
+              <div key={item.ticker} className="flex items-center gap-2">
+                <span className="flex-1 text-sm">
+                  <span className="font-bold text-green-400">{item.ticker}</span>
+                  <span className="block text-[11px] text-gray-600">já tem {formatBRL(item.valor ?? 0)}</span>
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="5"
+                  value={item.pctAporte ?? ""}
+                  placeholder={efetivo !== undefined ? formatNumber(efetivo, 0) : "—"}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    setItens((prev) =>
+                      prev.map((i) => (i.ticker === item.ticker ? { ...i, pctAporte: Number.isNaN(v) ? null : v } : i)),
+                    );
+                  }}
+                  className="w-16 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white text-right focus:outline-none focus:border-green-500"
+                />
+                <span className="w-24 text-right text-xs text-gray-400">
+                  {efetivo !== undefined ? formatBRL((aporte.valor * efetivo) / 100) : "—"}
+                </span>
+              </div>
+            );
+          })}
+          <div className="flex justify-between border-t border-gray-800 pt-2 text-sm">
+            <span className="text-gray-400">Total</span>
+            <span className={`font-semibold ${somaPct > 100 ? "text-yellow-400" : "text-white"}`}>
+              {formatNumber(somaPct, 0)}% digitado
+            </span>
+          </div>
+          <p className="text-xs text-gray-600">
+            Em branco = divide igualmente o que falta para 100% (o valor cinza é o que será usado). Acima de 100%, tudo
+            é reescalado. O que você já tem em cada ação vem de "Escolher ações".
+          </p>
+          <button
+            onClick={() => setItens((prev) => prev.map((i) => ({ ...i, pctAporte: null })))}
+            className="w-full text-xs text-gray-500 hover:text-gray-300 transition-colors py-1"
+          >
+            Dividir igualmente
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex-1 min-w-0 w-full space-y-4">
+        {isFetching && (
+          <p className="text-xs text-gray-500 flex items-center gap-1">
+            <Loader2 className="w-3 h-3 animate-spin" /> Simulando...
+          </p>
+        )}
+        {error && <p className="text-sm text-red-400">{(error as Error).message}</p>}
+        {data && data.nao_encontrados.length > 0 && (
+          <div className="bg-yellow-950 border border-yellow-800 rounded-lg p-3 text-sm text-yellow-300">
+            Fora do cache do screener: {data.nao_encontrados.join(", ")}.
+          </div>
+        )}
+        {data && ultimo && (
+          <>
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h2 className="text-sm font-semibold text-white">
+                {formatBRL(aporte.valor)} por mês durante {horizonte} anos
+                <span className="text-gray-500 font-normal"> · histórico de {data.anos_historicos} anos</span>
+              </h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex rounded border border-gray-700 overflow-hidden">
+                  {(
+                    [
+                      [true, "Em reais de hoje"],
+                      [false, "Nominal"],
+                    ] as [boolean, string][]
+                  ).map(([id, nome]) => (
+                    <button
+                      key={nome}
+                      onClick={() => setReal(id)}
+                      aria-pressed={real === id}
+                      className={`text-xs px-2.5 py-1 transition-colors ${real === id ? "bg-green-700 text-white" : "text-gray-400 hover:text-white"}`}
+                    >
+                      {nome}
+                    </button>
+                  ))}
+                </div>
+                {HORIZONTES.map((h) => (
+                  <button
+                    key={h}
+                    onClick={() => setHorizonte(h)}
+                    aria-pressed={horizonte === h}
+                    className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                      horizonte === h ? "bg-green-700 border-green-600 text-white" : "border-gray-700 text-gray-400 hover:text-white"
+                    }`}
+                  >
+                    {h} anos
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <Kpi
+                titulo="Total investido"
+                valor={formatBRL(real ? ultimo.aportado_real : ultimo.aportado)}
+                detalhe={
+                  <p>
+                    O que você já tem + aportes{aporte.corrigir && ` (último aporte: ${formatBRL(ultimo.aporte_mensal)}/mês)`}
+                  </p>
+                }
+              />
+              <Kpi
+                titulo={`Patrimônio em ${anoAtual + horizonte} (base)`}
+                valor={formatBRL(real ? ultimo.patrimonio_real : ultimo.patrimonio)}
+                cor="#4ade80"
+                detalhe={
+                  <p>
+                    Ganho de {formatBRL(real ? ultimo.patrimonio_real - ultimo.aportado_real : ultimo.patrimonio - ultimo.aportado)}{" "}
+                    sobre o investido
+                  </p>
+                }
+              />
+              <Kpi
+                titulo="Dividendos por mês no fim"
+                valor={formatBRL(real ? ultimo.renda_mensal_real : ultimo.renda_mensal)}
+                cor="#4ade80"
+                detalhe={
+                  data.renda_mensal_final_real && (
+                    <p>
+                      Monte Carlo (reais de hoje): 80% entre {formatBRL(data.renda_mensal_final_real.p10)} e{" "}
+                      {formatBRL(data.renda_mensal_final_real.p90)}
+                    </p>
+                  )
+                }
+              />
+              <Kpi
+                titulo="Terminar abaixo do investido"
+                valor={formatPercent(data.prob_abaixo_aportado_real, 1)}
+                cor={semaforo(data.prob_abaixo_aportado_real, 5, 20, false)}
+                detalhe={
+                  <>
+                    <p>em reais de hoje, em {formatNumber(data.simulacoes, 0)} simulações</p>
+                    <p>Chance de dobrar o investido: {formatPercent(data.prob_dobrar_aportado_real, 1)}</p>
+                  </>
+                }
+              />
+            </div>
+
+            <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-3">
+              <h3 className="text-sm font-semibold text-white">Patrimônio × investido</h3>
+              <ResponsiveContainer width="100%" height={300}>
+                <ComposedChart data={pontos} margin={{ top: 8, right: 8, left: 16, bottom: 0 }}>
+                  <CartesianGrid stroke="#262626" vertical={false} />
+                  <XAxis dataKey="ano" tick={{ fill: "#9ca3af", fontSize: 11 }} stroke="#404040" tickFormatter={(a: number) => `+${a}a`} />
+                  <YAxis domain={[0, topo]} allowDataOverflow tick={{ fill: "#9ca3af", fontSize: 11 }} stroke="#404040" tickFormatter={abrev} />
+                  <Tooltip
+                    contentStyle={{ background: "#111827", border: "1px solid #374151", fontSize: 12 }}
+                    labelStyle={{ color: "#e5e7eb" }}
+                    labelFormatter={(a: number) => `Daqui a ${a} ${a === 1 ? "ano" : "anos"} (${anoAtual + a})`}
+                    formatter={(x: number | [number, number], nome: string) =>
+                      Array.isArray(x) ? [`${formatBRL(x[0])} a ${formatBRL(x[1])}`, nome] : [formatBRL(x), nome]
+                    }
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  {real && (
+                    <Area dataKey="faixa90" name="Monte Carlo: 90% dos cenários" stroke="none" fill="#22c55e" fillOpacity={0.12} isAnimationActive={false} />
+                  )}
+                  {real && (
+                    <Area dataKey="faixa50" name="Monte Carlo: 50% dos cenários" stroke="none" fill="#22c55e" fillOpacity={0.25} isAnimationActive={false} />
+                  )}
+                  <Area dataKey="aportado" name="Total investido" stroke="#9ca3af" fill="#9ca3af" fillOpacity={0.15} isAnimationActive={false} />
+                  <Line dataKey="patrimonio" name="Cenário base" stroke="#22c55e" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+                  {real && (
+                    <Line dataKey="mediana" name="Mediana do Monte Carlo" stroke="#facc15" strokeDasharray="5 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+                  )}
+                </ComposedChart>
+              </ResponsiveContainer>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <p className="text-xs text-gray-600">
+                  Base: cada ação rende todo ano a sua média histórica. Monte Carlo: {formatNumber(data.simulacoes, 0)}{" "}
+                  futuros sorteando anos reais. {data.fonte_inflacao_esperada && `IPCA esperado: ${data.fonte_inflacao_esperada}.`}
+                </p>
+                <button
+                  onClick={() => setSemente(semente + 1)}
+                  className="flex items-center gap-1.5 text-xs border border-gray-700 rounded px-2.5 py-1 text-gray-300 hover:text-white hover:border-gray-500"
+                >
+                  <RefreshCw className="w-3 h-3" /> Sortear de novo
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4">
+              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 overflow-x-auto">
+                <h3 className="text-sm font-semibold text-white mb-2">Ano a ano ({real ? "reais de hoje" : "nominal"})</h3>
+                <table className="text-gray-300">
+                  <thead>
+                    <tr>
+                      <th className={th}>Daqui a</th>
+                      <th className={th}>Investido</th>
+                      <th className={th}>Patrimônio (base)</th>
+                      <th className={th}>Monte Carlo (5% piores – mediana – 5% melhores)</th>
+                      <th className={th}>Dividendos/mês</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {marcos.map((p) => {
+                      const mc = data.percentis_real[p.ano];
+                      return (
+                        <tr key={p.ano}>
+                          <td className={`${td} text-gray-400`}>
+                            {p.ano} {p.ano === 1 ? "ano" : "anos"} <span className="text-gray-600">({anoAtual + p.ano})</span>
+                          </td>
+                          <td className={td}>{formatBRL(real ? p.aportado_real : p.aportado)}</td>
+                          <td className={`${td} font-semibold text-green-400`}>{formatBRL(real ? p.patrimonio_real : p.patrimonio)}</td>
+                          <td className={td}>
+                            {mc ? `${abrev(mc.p5)} – ${abrev(mc.p50)} – ${abrev(mc.p95)}` : "—"}
+                            <span className="text-gray-600"> (reais de hoje)</span>
+                          </td>
+                          <td className={td}>{formatBRL(real ? p.renda_mensal_real : p.renda_mensal)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 overflow-x-auto">
+                <h3 className="text-sm font-semibold text-white mb-2">
+                  Como fica cada ação em {anoAtual + horizonte} (base, {real ? "reais de hoje" : "nominal"})
+                </h3>
+                <table className="text-gray-300">
+                  <thead>
+                    <tr>
+                      <th className={th}>Ação</th>
+                      <th className={th}>% aporte</th>
+                      <th className={th}>Já tem</th>
+                      <th className={th}>Vai aportar</th>
+                      <th className={th}>Valor final</th>
+                      <th className={th}>Peso final</th>
+                      <th className={th}>Retorno usado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.composicao.map((c) => (
+                      <tr key={c.ticker}>
+                        <td className={`${td} font-bold text-green-400`}>{c.ticker}</td>
+                        <td className={td}>{formatPercent(pctEfetivo.get(c.ticker) ?? null, 0)}</td>
+                        <td className={td}>{formatBRL(c.inicial)}</td>
+                        <td className={td}>{formatBRL(c.aportado)}</td>
+                        <td className={`${td} font-semibold`}>{formatBRL(real ? c.final_real : c.final)}</td>
+                        <td className={td}>{formatPercent(c.peso_final, 1)}</td>
+                        <td className={td}>{formatPercent(c.retorno_anual)} a.a.</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="text-[11px] text-gray-600 mt-2">
+                  Sem rebalancear: quem recebe mais aporte ou rende mais ganha peso. "Vai aportar" é nominal.
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function MontarCarteira({
   filters,
   setFilters,
@@ -1317,6 +1698,7 @@ export default function CarteiraRecomendada() {
               [
                 ["montar", "Montar carteira"],
                 ["minhas", "Escolher ações"],
+                ["aportes", "Aportes mensais"],
               ] as [Modo, string][]
             ).map(([id, nome]) => (
               <button
@@ -1380,6 +1762,15 @@ export default function CarteiraRecomendada() {
               setItens(() => novos);
               setModo("minhas");
             }}
+          />
+        ) : modo === "aportes" ? (
+          <AportesMensais
+            itens={itens}
+            setItens={setItens}
+            anos={anos}
+            horizonte={horizonte}
+            setHorizonte={setHorizonte}
+            irParaEscolher={() => setModo("minhas")}
           />
         ) : (
           <EscolherAcoes
