@@ -20,7 +20,7 @@ import {
 import { useAnalisarCarteira, useAportes, useMontarCarteira } from "../hooks/useCarteira";
 import { useRefreshScreener, useScreener, useScreenerStatus } from "../hooks/useScreener";
 import { formatBRL, formatNumber, formatPercent } from "../lib/formatters";
-import type { CarteiraItem, CarteiraResponse, EstrategiaCarteira, MontarCarteiraFilters } from "../types";
+import type { CarteiraItem, CarteiraResponse, EstrategiaCarteira, MontarCarteiraFilters, TestePassado } from "../types";
 
 type Modo = "minhas" | "montar" | "aportes";
 
@@ -575,8 +575,10 @@ function MonteCarloSecao({ data }: { data: CarteiraResponse }) {
             Simulações de Monte Carlo · {formatNumber(mc.simulacoes, 0)} futuros possíveis em {horizonte} anos
           </h2>
           <p className="text-xs text-gray-500 mt-0.5">
-            Cada simulação sorteia, ano a ano, um dos {mc.anos_historicos} anos reais da carteira ({data.ano_inicio}–
-            {data.ano_fim}), com retorno e dividendos daquele ano. Valores em reais de hoje (IPCA esperado).
+            Cada simulação junta trechos de anos reais seguidos da carteira ({mc.anos_historicos} anos, {data.ano_inicio}–
+            {data.ano_fim}; trechos de {mc.bloco_medio} anos em média), com retorno e dividendos de cada ano, e
+            sorteia também quanto a média do futuro pode ser diferente da média desses anos. Valores em reais de
+            hoje (IPCA esperado).
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -679,6 +681,8 @@ function MonteCarloSecao({ data }: { data: CarteiraResponse }) {
           O gráfico corta o topo; os valores estão na tabela.
         </p>
       )}
+
+      {mc.teste_passado && <TestePassadoBox t={mc.teste_passado} />}
 
       <div className="grid grid-cols-1 2xl:grid-cols-5 gap-4">
         <div className="2xl:col-span-2">
@@ -1409,7 +1413,7 @@ function AportesMensais({
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <p className="text-xs text-gray-600">
                   Base: cada ação rende todo ano a sua média histórica. Monte Carlo: {formatNumber(data.simulacoes, 0)}{" "}
-                  futuros sorteando anos reais. {data.fonte_inflacao_esperada && `IPCA esperado: ${data.fonte_inflacao_esperada}.`}
+                  futuros com trechos de anos reais seguidos e a incerteza da média. {data.fonte_inflacao_esperada && `IPCA esperado: ${data.fonte_inflacao_esperada}.`}
                 </p>
                 <button
                   onClick={() => setSemente(semente + 1)}
@@ -1783,5 +1787,43 @@ export default function CarteiraRecomendada() {
         )}
       </div>
     </InflacaoContext.Provider>
+  );
+}
+
+function TestePassadoBox({ t }: { t: TestePassado }) {
+  const pct = (x: number) => formatPercent((x / t.janelas) * 100, 0);
+  const cor = (x: number) => {
+    // Faixa de 90%: perto de 90% (ou acima) = honesta; bem abaixo = estreita demais
+    const p = (x / t.janelas) * 100;
+    return p >= 83 ? "#22c55e" : p >= 70 ? "#facc15" : "#ef4444";
+  };
+  return (
+    <div className="bg-gray-950/60 rounded-lg p-3 text-xs text-gray-400 space-y-1">
+      <p className="text-gray-300 font-medium">Teste no passado: a faixa acerta?</p>
+      <p>
+        Para cada um dos {t.janelas} períodos de {t.anos_janela} anos seguidos da história, simulamos usando só os
+        outros anos e vimos onde caiu o resultado real. Se o modelo for honesto, a faixa entre os 5% piores e os 5%
+        melhores deve conter o resultado em cerca de 90% das vezes.
+      </p>
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
+        <span>
+          Modelo atual:{" "}
+          <b style={{ color: cor(t.dentro_90) }}>
+            {t.dentro_90} de {t.janelas} ({pct(t.dentro_90)})
+          </b>{" "}
+          dentro da faixa de 90% · {t.abaixo_p5} abaixo · {t.acima_p95} acima · faixa de 50%: {pct(t.dentro_50)}
+        </span>
+        <span>
+          Modelo antigo (anos soltos):{" "}
+          <b style={{ color: cor(t.dentro_90_antigo) }}>
+            {t.dentro_90_antigo} de {t.janelas} ({pct(t.dentro_90_antigo)})
+          </b>{" "}
+          · faixa de 50%: {pct(t.dentro_50_antigo)}
+        </span>
+      </div>
+      <p className="text-[11px] text-gray-600">
+        Os períodos se sobrepõem e são poucos, então o teste é uma indicação, não uma prova.
+      </p>
+    </div>
   );
 }

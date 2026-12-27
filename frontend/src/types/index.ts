@@ -464,8 +464,23 @@ export interface PercentisAno {
   p95: number;
 }
 
+export interface TestePassado {
+  anos_janela: number;
+  janelas: number;
+  dentro_90: number;
+  dentro_50: number;
+  abaixo_p5: number;
+  acima_p95: number;
+  dentro_90_antigo: number;
+  dentro_50_antigo: number;
+  abaixo_p5_antigo: number;
+  acima_p95_antigo: number;
+}
+
 export interface MonteCarlo {
   simulacoes: number;
+  bloco_medio: number;
+  teste_passado: TestePassado | null;
   anos_historicos: number;
   semente: number;
   percentis: PercentisAno[];

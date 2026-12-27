@@ -415,8 +415,23 @@ class FaixaHistograma(BaseModel):
     simulacoes: int
 
 
+class TestePassado(BaseModel):
+    anos_janela: int = Field(description="Tamanho de cada janela testada, em anos")
+    janelas: int
+    dentro_90: int = Field(description="Janelas em que o resultado real caiu entre os 5% piores e os 5% melhores")
+    dentro_50: int
+    abaixo_p5: int
+    acima_p95: int
+    dentro_90_antigo: int = Field(description="O mesmo, com o modelo antigo (anos soltos, média tida como certa)")
+    dentro_50_antigo: int
+    abaixo_p5_antigo: int
+    acima_p95_antigo: int
+
+
 class MonteCarlo(BaseModel):
     simulacoes: int
+    bloco_medio: int = Field(3, description="Tamanho médio, em anos, dos trechos de anos seguidos sorteados")
+    teste_passado: TestePassado | None = None
     anos_historicos: int = Field(description="Anos reais da carteira usados no sorteio")
     semente: int
     percentis: list[PercentisAno] = Field(description="Patrimônio nominal, múltiplo do valor investido")

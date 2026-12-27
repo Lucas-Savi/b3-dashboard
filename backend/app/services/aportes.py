@@ -7,8 +7,8 @@ mês entra o aporte, dividido entre as ações pelos % escolhidos. Sem rebalance
 vai mais para uma ação, ela ganha peso com o tempo.
 
 - Cenário base: cada ação rende todo ano a sua média anual composta (CAGR) do período analisado.
-- Monte Carlo: bootstrap histórico como em `monte_carlo.py`, sorteando anos reais (o mesmo ano
-  para todas as ações, para manter a correlação). Ano em que uma ação ainda não tinha dado usa a
+- Monte Carlo: o mesmo método de `monte_carlo.py` (blocos de anos reais seguidos + incerteza da
+  média), com o mesmo ano para todas as ações, para manter a correlação. Ano em que uma ação ainda não tinha dado usa a
   média das outras naquele ano.
 - Aporte corrigido pela inflação esperada (opcional): o valor do aporte sobe a cada janeiro pelo
   IPCA esperado, mantendo o mesmo poder de compra.
@@ -16,6 +16,8 @@ vai mais para uma ação, ela ganha peso com o tempo.
 """
 
 import numpy as np
+
+from app.services.monte_carlo import caminhos
 
 SIMULACOES = 3000
 PERCENTIS = (5, 25, 50, 75, 95)
@@ -131,8 +133,8 @@ def simular_aportes(
 
     # ---------------- Monte Carlo: anos reais sorteados (o mesmo ano para todas as ações)
     rng = np.random.default_rng(semente)
-    sorteio = rng.integers(0, len(tot), size=(SIMULACOES, horizonte))
-    sim = rodar(tot[sorteio])
+    retornos, sorteio = caminhos(rng, tot, SIMULACOES, horizonte)
+    sim = rodar(retornos)
     total_sim = sim.sum(axis=2)[:, fins_de_ano]
     defl_anos = np.array([1.0] + [deflator[m - 1] for m in fins_de_ano[1:]])
     real_sim = total_sim / defl_anos
