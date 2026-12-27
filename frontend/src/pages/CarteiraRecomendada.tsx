@@ -23,7 +23,16 @@ import type { CarteiraItem, CarteiraResponse, EstrategiaCarteira, MontarCarteira
 
 type Modo = "minhas" | "montar";
 
-const STORAGE_KEY = "b3_carteira_itens";
+// Valor investido (R$) em cada ação; a chave antiga guardava pesos em %
+const STORAGE_KEY = "b3_carteira_valores";
+const STORAGE_KEY_ANTIGA = "b3_carteira_itens";
+// Valor que cada ação recebe ao ser adicionada
+const VALOR_POR_ACAO = 10000;
+
+interface ItemValor {
+  ticker: string;
+  valor: number | null;
+}
 // 30 = todo o histórico disponível (o Yahoo tem cotações desde 2000)
 const ANOS_MAX = 30;
 const PERIODOS: [number, string][] = [[5, "5A"], [10, "10A"], [15, "15A"], [20, "20A"], [ANOS_MAX, "Máximo"]];
@@ -61,10 +70,14 @@ const DEFAULT_MONTAR: MontarCarteiraFilters = {
   horizonte: 10,
 };
 
-function carregarItens(): CarteiraItem[] {
+function carregarItens(): ItemValor[] {
   try {
     const salvo = localStorage.getItem(STORAGE_KEY);
-    if (salvo) return JSON.parse(salvo) as CarteiraItem[];
+    if (salvo) return JSON.parse(salvo) as ItemValor[];
+    const antigo = localStorage.getItem(STORAGE_KEY_ANTIGA);
+    if (antigo) {
+      return (JSON.parse(antigo) as CarteiraItem[]).map((i) => ({ ticker: i.ticker, valor: VALOR_POR_ACAO }));
+    }
   } catch {
     // ignora cache corrompido
   }
@@ -409,9 +422,11 @@ function Resultado({
   onEditar,
   horizonte,
   setHorizonte,
+  valores,
 }: {
   data: CarteiraResponse;
   onEditar?: () => void;
+  valores?: Map<string, number>;
   horizonte: number;
   setHorizonte: (h: number) => void;
 }) {
@@ -566,6 +581,7 @@ function Resultado({
                 <th className={th}>Ticker</th>
                 <th className={`${th} hidden xl:table-cell`}>Setor</th>
                 <th className={th}>Peso</th>
+                {data.valor !== null && <th className={th}>Valor</th>}
                 <th className={th}>DY esperado</th>
                 <th className={th}>Recorrência</th>
                 <th className={th}>Estabilidade</th>
@@ -590,6 +606,9 @@ function Resultado({
                   </td>
                   <td className={`${td} hidden xl:table-cell text-gray-400`}>{a.setor}</td>
                   <td className={td}>{formatPercent(a.peso)}</td>
+                  {data.valor !== null && (
+                    <td className={td}>{formatBRL(valores?.get(a.ticker) ?? (data.valor * a.peso) / 100)}</td>
+                  )}
                   <td className={td}>{formatPercent(a.dy_esperado)}</td>
                   <td className={td} style={{ color: semaforo(a.recorrencia, 90, 70) }}>
                     {formatPercent(a.recorrencia, 0)}
@@ -621,20 +640,21 @@ function EscolherAcoes({
   itens,
   setItens,
   anos,
-  valor,
   horizonte,
   setHorizonte,
 }: {
-  itens: CarteiraItem[];
-  setItens: (f: (prev: CarteiraItem[]) => CarteiraItem[]) => void;
+  itens: ItemValor[];
+  setItens: (f: (prev: ItemValor[]) => ItemValor[]) => void;
   anos: number;
-  valor: number | null;
   horizonte: number;
   setHorizonte: (h: number) => void;
 }) {
   const [novo, setNovo] = useState("");
   const { data: todas } = useScreener({});
-  const { data, isFetching, error } = useAnalisarCarteira(itens, anos, valor, horizonte);
+  // O peso de cada ação é o valor investido nela; o total é o valor da carteira
+  const total = itens.reduce((s, i) => s + (i.valor ?? 0), 0);
+  const pesos = useMemo<CarteiraItem[]>(() => itens.map((i) => ({ ticker: i.ticker, peso: i.valor ?? 0 })), [itens]);
+  const { data, isFetching, error } = useAnalisarCarteira(pesos, anos, total > 0 ? total : null, horizonte);
   const opcoes = useMemo(
     () => [...(todas ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker)),
     [todas],
@@ -648,12 +668,10 @@ function EscolherAcoes({
     if (tickers.length === 0) return;
     setItens((prev) => {
       const existentes = new Set(prev.map((i) => i.ticker));
-      return [...prev, ...tickers.filter((t) => !existentes.has(t)).map((t) => ({ ticker: t, peso: null }))];
+      return [...prev, ...tickers.filter((t) => !existentes.has(t)).map((t) => ({ ticker: t, valor: VALOR_POR_ACAO }))];
     });
     setNovo("");
   }
-
-  const somaPesos = itens.reduce((s, i) => s + (i.peso ?? 0), 0);
 
   return (
     <div className="flex gap-6 items-start flex-col lg:flex-row">
@@ -690,7 +708,7 @@ function EscolherAcoes({
           <div className="space-y-2">
             <div className="flex text-xs text-gray-500">
               <span className="flex-1">Ticker</span>
-              <span className="w-20 text-right">Peso</span>
+              <span className="w-28 text-right">Valor (R$)</span>
               <span className="w-7" />
             </div>
             {itens.map((item) => (
@@ -699,16 +717,16 @@ function EscolherAcoes({
                 <input
                   type="number"
                   min="0"
-                  step="1"
-                  value={item.peso ?? ""}
-                  placeholder="igual"
+                  step="1000"
+                  value={item.valor ?? ""}
+                  placeholder="0"
                   onChange={(e) => {
                     const v = parseFloat(e.target.value);
                     setItens((prev) =>
-                      prev.map((i) => (i.ticker === item.ticker ? { ...i, peso: Number.isNaN(v) ? null : v } : i)),
+                      prev.map((i) => (i.ticker === item.ticker ? { ...i, valor: Number.isNaN(v) ? null : v } : i)),
                     );
                   }}
-                  className="w-20 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white text-right focus:outline-none focus:border-green-500"
+                  className="w-28 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white text-right focus:outline-none focus:border-green-500"
                 />
                 <button
                   onClick={() => setItens((prev) => prev.filter((i) => i.ticker !== item.ticker))}
@@ -719,10 +737,13 @@ function EscolherAcoes({
                 </button>
               </div>
             ))}
+            <div className="flex justify-between border-t border-gray-800 pt-2 text-sm">
+              <span className="text-gray-400">Total investido</span>
+              <span className="font-semibold text-white">{formatBRL(total)}</span>
+            </div>
             <p className="text-xs text-gray-600">
-              {somaPesos > 0
-                ? `Pesos em %: soma ${formatNumber(somaPesos, 0)}%. Em branco = divide o que falta para 100%.${somaPesos > 100 ? " Acima de 100%, tudo é reescalado." : ""}`
-                : "Peso em %. Em branco = todas com o mesmo peso."}
+              Cada ação entra com {formatBRL(VALOR_POR_ACAO)}; troque pelo valor que você tem nela. O peso de cada uma
+              é o valor dela sobre o total. Com tudo zerado, as ações ficam com pesos iguais.
             </p>
             <button
               onClick={() => setItens(() => [])}
@@ -741,7 +762,14 @@ function EscolherAcoes({
           </p>
         )}
         {error && <p className="text-sm text-red-400 mb-2">{(error as Error).message}</p>}
-        {itens.length > 0 && data && <Resultado data={data} horizonte={horizonte} setHorizonte={setHorizonte} />}
+        {itens.length > 0 && data && (
+          <Resultado
+            data={data}
+            horizonte={horizonte}
+            setHorizonte={setHorizonte}
+            valores={new Map(itens.map((i) => [i.ticker, i.valor ?? 0]))}
+          />
+        )}
       </div>
     </div>
   );
@@ -756,7 +784,7 @@ function MontarCarteira({
   filters: MontarCarteiraFilters;
   setFilters: (f: (prev: MontarCarteiraFilters) => MontarCarteiraFilters) => void;
   setHorizonte: (h: number) => void;
-  onEditar: (itens: CarteiraItem[]) => void;
+  onEditar: (itens: ItemValor[]) => void;
 }) {
   const { data, isFetching, error } = useMontarCarteira(filters);
 
@@ -847,7 +875,14 @@ function MontarCarteira({
               data={data}
               horizonte={filters.horizonte}
               setHorizonte={setHorizonte}
-              onEditar={() => onEditar(data.acoes.map((a) => ({ ticker: a.ticker, peso: null })))}
+              onEditar={() =>
+                onEditar(
+                  data.acoes.map((a) => ({
+                    ticker: a.ticker,
+                    valor: data.valor ? Math.round((data.valor * a.peso) / 100) : VALOR_POR_ACAO,
+                  })),
+                )
+              }
             />
           )}
         </div>
@@ -858,7 +893,7 @@ function MontarCarteira({
 
 export default function CarteiraRecomendada() {
   const [modo, setModo] = useState<Modo>("montar");
-  const [itens, setItens] = useState<CarteiraItem[]>(carregarItens);
+  const [itens, setItens] = useState<ItemValor[]>(carregarItens);
   const [anos, setAnos] = useState(10);
   const [valor, setValor] = useState<number | null>(null);
   const [horizonte, setHorizonte] = useState(10);
@@ -969,15 +1004,17 @@ export default function CarteiraRecomendada() {
           </div>
         </div>
 
-        <div className="w-48">
-          <NumberInput
-            label="Valor a investir (R$)"
-            value={valor}
-            onChange={(v) => setValor(v !== null && v > 0 ? v : null)}
-            step="1000"
-            placeholder="Opcional"
-          />
-        </div>
+        {modo === "montar" && (
+          <div className="w-48">
+            <NumberInput
+              label="Valor a investir (R$)"
+              value={valor}
+              onChange={(v) => setValor(v !== null && v > 0 ? v : null)}
+              step="1000"
+              placeholder="Opcional"
+            />
+          </div>
+        )}
       </div>
 
       {status?.cached_count === 0 && !isRefreshing && (
@@ -1002,7 +1039,6 @@ export default function CarteiraRecomendada() {
           itens={itens}
           setItens={setItens}
           anos={anos}
-          valor={valor}
           horizonte={horizonte}
           setHorizonte={setHorizonte}
         />
