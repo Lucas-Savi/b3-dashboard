@@ -354,6 +354,7 @@ class CarteiraRequest(BaseModel):
     valor: float | None = Field(None, gt=0, description="Valor a investir em R$, para estimar a renda")
     horizonte: int = Field(10, ge=1, le=40, description="Anos da projeção")
     inflacao: float | None = Field(None, ge=-5, le=50, description="IPCA esperado fixo (% a.a.); vazio = Focus")
+    semente: int = Field(0, ge=0, description="Semente das simulações de Monte Carlo")
 
 
 class CarteiraAcao(BaseModel):
@@ -397,6 +398,38 @@ class CarteiraProjecao(BaseModel):
     inflacao: float | None = Field(None, description="IPCA esperado do ano, em %")
     dividendos: float | None = Field(None, description="Dividendos do ano, como múltiplo do valor investido")
     dividendos_real: float | None = Field(None, description="Dividendos do ano em reais de hoje")
+
+
+class PercentisAno(BaseModel):
+    ano: int
+    p5: float
+    p25: float
+    p50: float
+    p75: float
+    p95: float
+
+
+class FaixaHistograma(BaseModel):
+    de: float
+    ate: float
+    simulacoes: int
+
+
+class MonteCarlo(BaseModel):
+    simulacoes: int
+    anos_historicos: int = Field(description="Anos reais da carteira usados no sorteio")
+    semente: int
+    percentis: list[PercentisAno] = Field(description="Patrimônio nominal, múltiplo do valor investido")
+    percentis_real: list[PercentisAno] = Field(description="Patrimônio em reais de hoje")
+    caminhos_real: list[list[float]] = Field(description="Alguns futuros sorteados, em reais de hoje")
+    histograma_real: list[FaixaHistograma]
+    prob_perda_nominal: float
+    prob_perda_real: float
+    prob_dobrar_real: float
+    prob_queda_30: float = Field(description="% das simulações com queda de 30% ou mais do pico em algum momento")
+    queda_maxima_mediana: float
+    queda_maxima_p5: float
+    renda_final_real: dict[str, float] = Field(description="Dividendos do último ano (p10, p50, p90), em reais de hoje")
 
 
 class CarteiraAno(BaseModel):
@@ -447,3 +480,4 @@ class CarteiraResponse(BaseModel):
         None, description="(1 + rentabilidade esperada) / (1 + inflação esperada) − 1, em %"
     )
     fonte_inflacao_esperada: str | None = None
+    monte_carlo: MonteCarlo | None = None

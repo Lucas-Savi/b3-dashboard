@@ -8,10 +8,11 @@ export function useAnalisarCarteira(
   valor: number | null,
   horizonte: number,
   inflacao: number | null,
+  semente: number,
 ) {
   return useQuery({
-    queryKey: ["carteira-analisar", itens, anos, valor, horizonte, inflacao],
-    queryFn: () => api.analisarCarteira(itens, anos, valor, horizonte, inflacao),
+    queryKey: ["carteira-analisar", itens, anos, valor, horizonte, inflacao, semente],
+    queryFn: () => api.analisarCarteira(itens, anos, valor, horizonte, inflacao, semente),
     enabled: itens.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 0,

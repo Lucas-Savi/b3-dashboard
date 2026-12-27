@@ -123,7 +123,8 @@ export const api = {
     valor: number | null,
     horizonte: number,
     inflacao: number | null,
-  ) => post<CarteiraResponse>("/carteira/analisar", { itens, anos, valor, horizonte, inflacao }),
+    semente: number,
+  ) => post<CarteiraResponse>("/carteira/analisar", { itens, anos, valor, horizonte, inflacao, semente }),
 
   montarCarteira: (filters: MontarCarteiraFilters) => {
     const params = new URLSearchParams();

@@ -452,6 +452,33 @@ export interface CarteiraResponse {
   inflacao_esperada_anual: number | null;
   retorno_real_futuro: number | null;
   fonte_inflacao_esperada: string | null;
+  monte_carlo: MonteCarlo | null;
+}
+
+export interface PercentisAno {
+  ano: number;
+  p5: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p95: number;
+}
+
+export interface MonteCarlo {
+  simulacoes: number;
+  anos_historicos: number;
+  semente: number;
+  percentis: PercentisAno[];
+  percentis_real: PercentisAno[];
+  caminhos_real: number[][];
+  histograma_real: { de: number; ate: number; simulacoes: number }[];
+  prob_perda_nominal: number;
+  prob_perda_real: number;
+  prob_dobrar_real: number;
+  prob_queda_30: number;
+  queda_maxima_mediana: number;
+  queda_maxima_p5: number;
+  renda_final_real: Record<string, number>;
 }
 
 export interface MontarCarteiraFilters {
@@ -465,4 +492,5 @@ export interface MontarCarteiraFilters {
   valor: number | null;
   horizonte: number;
   inflacao: number | null;
+  semente: number;
 }
