@@ -353,6 +353,7 @@ class CarteiraRequest(BaseModel):
     anos: int = Field(10, ge=3, le=30, description="30 = todo o histórico (desde 2000)")
     valor: float | None = Field(None, gt=0, description="Valor a investir em R$, para estimar a renda")
     horizonte: int = Field(10, ge=1, le=40, description="Anos da projeção")
+    inflacao: float | None = Field(None, ge=-5, le=50, description="IPCA esperado fixo (% a.a.); vazio = Focus")
 
 
 class CarteiraAcao(BaseModel):
@@ -390,8 +391,12 @@ class CarteiraProjecao(BaseModel):
     base: float = Field(description="Multiplicador do valor investido no cenário mediano")
     pessimista: float = Field(description="Percentil 10%")
     otimista: float = Field(description="Percentil 90%")
-    base_real: float = Field(description="Cenário mediano descontada a inflação média do período")
+    base_real: float = Field(description="Cenário mediano descontada a inflação esperada (em reais de hoje)")
+    pessimista_real: float
+    otimista_real: float
+    inflacao: float | None = Field(None, description="IPCA esperado do ano, em %")
     dividendos: float | None = Field(None, description="Dividendos do ano, como múltiplo do valor investido")
+    dividendos_real: float | None = Field(None, description="Dividendos do ano em reais de hoje")
 
 
 class CarteiraAno(BaseModel):
@@ -437,3 +442,8 @@ class CarteiraResponse(BaseModel):
     valor_final_historico: float | None = None
     historico: list[CarteiraAno] = []
     projecao: list[CarteiraProjecao] = []
+    inflacao_esperada_anual: float | None = Field(None, description="Média anual composta do IPCA esperado no horizonte")
+    retorno_real_futuro: float | None = Field(
+        None, description="(1 + rentabilidade esperada) / (1 + inflação esperada) − 1, em %"
+    )
+    fonte_inflacao_esperada: str | None = None

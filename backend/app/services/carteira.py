@@ -202,8 +202,10 @@ def analisar(
     valor: float | None = None,
     ultimo_ano: int | None = None,
     horizonte: int = HORIZONTE_PADRAO,
+    inflacao_futura: list[float] | None = None,
 ) -> dict:
     """
+    inflacao_futura: IPCA esperado (%) de cada ano da projeção, do próximo ano em diante.
     itens: [(ticker, peso em %)]. Sem peso (0 ou vazio) = divide igualmente o que falta para 100%;
     se os pesos passam de 100%, tudo é reescalado para somar 100%.
     Tickers fora do cache voltam em `nao_encontrados`.
@@ -328,7 +330,12 @@ def analisar(
     }
     if valor:
         resultado["valor_final_historico"] = round(valor * fator, 2)
-    resultado["projecao"] = projetar(totais, retorno_aa, inflacao_aa, dy, horizonte)
+    futura = (inflacao_futura or [])[:horizonte]
+    resultado["projecao"] = projetar(totais, retorno_aa, inflacao_aa, dy, horizonte, futura)
+    if futura:
+        inflacao_esperada_aa = math.prod(1 + i / 100 for i in futura) ** (1 / len(futura)) - 1
+        resultado["inflacao_esperada_anual"] = _pct(inflacao_esperada_aa)
+        resultado["retorno_real_futuro"] = _pct((1 + retorno_aa) / (1 + inflacao_esperada_aa) - 1)
     return resultado
 
 
@@ -338,6 +345,7 @@ def projetar(
     inflacao_aa: float | None,
     dy: float | None,
     horizonte: int = HORIZONTE_PADRAO,
+    inflacao_futura: list[float] | None = None,
 ) -> list[dict]:
     """
     Projeção para os próximos `horizonte` anos, supondo que a carteira repita o comportamento do
@@ -345,7 +353,8 @@ def projetar(
     anuais em escala logarítmica, que se abre com √anos (modelo lognormal):
         fator(k) = exp(μ·k + z·σ·√k), μ = ln(1 + retorno a.a.), σ = desvio de ln(1 + retorno do ano)
     z = ±1,2816 → 10% de chance de ficar abaixo do pessimista e 10% de passar do otimista.
-    Real = fator ÷ (1 + inflação a.a. do período)^k. Dividendos do ano = fator do início do ano × DY.
+    Real = fator ÷ Π (1 + IPCA esperado de cada ano) (Focus; sem ele, a inflação média do período).
+    Dividendos do ano = fator do início do ano × DY.
     """
     if len(totais) < 3 or retorno_aa <= -1:
         return []
@@ -355,18 +364,32 @@ def projetar(
     mu = math.log(1 + retorno_aa)
     sigma = stdev(logs)
     inf = inflacao_aa or 0.0
+    futura = inflacao_futura or []
     pontos = []
+    deflator = 1.0
+    deflator_anterior = 1.0
     for k in range(horizonte + 1):
+        if k > 0:
+            deflator_anterior = deflator
+            deflator *= 1 + (futura[k - 1] / 100 if k - 1 < len(futura) else inf)
         base = math.exp(mu * k)
         abre = Z_FAIXA * sigma * math.sqrt(k)
         anterior = math.exp(mu * (k - 1)) if k > 0 else None
+        dividendos = anterior * dy / 100 if anterior is not None and dy is not None else None
         pontos.append({
             "ano": k,
             "base": round(base, 4),
             "pessimista": round(math.exp(mu * k - abre), 4),
             "otimista": round(math.exp(mu * k + abre), 4),
-            "base_real": round(base / (1 + inf) ** k, 4),
-            "dividendos": round(anterior * dy / 100, 4) if anterior is not None and dy is not None else None,
+            "base_real": round(base / deflator, 4),
+            "pessimista_real": round(math.exp(mu * k - abre) / deflator, 4),
+            "otimista_real": round(math.exp(mu * k + abre) / deflator, 4),
+            "inflacao": round(futura[k - 1], 2) if 0 < k <= len(futura) else None,
+            "dividendos": round(dividendos, 4) if dividendos is not None else None,
+            # Dividendos pagos ao longo do ano, no meio do caminho entre os deflatores do início e do fim
+            "dividendos_real": (
+                round(dividendos / math.sqrt(deflator * deflator_anterior), 4) if dividendos is not None else None
+            ),
         })
     return pontos
 
@@ -416,6 +439,7 @@ def montar(
     valor: float | None = None,
     ultimo_ano: int | None = None,
     horizonte: int = HORIZONTE_PADRAO,
+    inflacao_futura: list[float] | None = None,
 ) -> dict:
     ultimo_ano = ultimo_ano or datetime.now().year - 1
     janela = _janela(anos, ultimo_ano)
@@ -461,5 +485,5 @@ def montar(
             if cabe(c[0]):
                 escolher(c)
 
-    analise = analisar(db, [(e.ticker, 1.0) for e, _ in escolhidas], ipca, anos, valor, ultimo_ano, horizonte)
+    analise = analisar(db, [(e.ticker, 1.0) for e, _ in escolhidas], ipca, anos, valor, ultimo_ano, horizonte, inflacao_futura)
     return analise | {"estrategia": estrategia, "candidatas": len(candidatas)}

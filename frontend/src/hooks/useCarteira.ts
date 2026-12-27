@@ -2,10 +2,16 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { CarteiraItem, MontarCarteiraFilters } from "../types";
 
-export function useAnalisarCarteira(itens: CarteiraItem[], anos: number, valor: number | null, horizonte: number) {
+export function useAnalisarCarteira(
+  itens: CarteiraItem[],
+  anos: number,
+  valor: number | null,
+  horizonte: number,
+  inflacao: number | null,
+) {
   return useQuery({
-    queryKey: ["carteira-analisar", itens, anos, valor, horizonte],
-    queryFn: () => api.analisarCarteira(itens, anos, valor, horizonte),
+    queryKey: ["carteira-analisar", itens, anos, valor, horizonte, inflacao],
+    queryFn: () => api.analisarCarteira(itens, anos, valor, horizonte, inflacao),
     enabled: itens.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 0,

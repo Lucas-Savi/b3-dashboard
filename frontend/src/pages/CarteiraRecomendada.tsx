@@ -1,5 +1,5 @@
 import { Briefcase, Info, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Area,
@@ -68,7 +68,14 @@ const DEFAULT_MONTAR: MontarCarteiraFilters = {
   anos: 10,
   valor: null,
   horizonte: 10,
+  inflacao: null,
 };
+
+// IPCA esperado fixo digitado na tela (null = Focus do Banco Central), usado nos dois modos
+const InflacaoContext = createContext<{ inflacao: number | null; setInflacao: (v: number | null) => void }>({
+  inflacao: null,
+  setInflacao: () => {},
+});
 
 function carregarItens(): ItemValor[] {
   try {
@@ -312,20 +319,36 @@ function Projecao({
   horizonte: number;
   setHorizonte: (h: number) => void;
 }) {
+  const [real, setReal] = useState(true);
+  const { inflacao, setInflacao } = useContext(InflacaoContext);
   if (data.projecao.length === 0) return null;
   const valor = data.valor ?? VALOR_EXEMPLO;
   const pontos = data.projecao.map((p) => ({
     ano: p.ano,
-    faixa: [p.pessimista * valor, p.otimista * valor] as [number, number],
-    base: p.base * valor,
-    real: p.base_real * valor,
+    faixa: (real ? [p.pessimista_real * valor, p.otimista_real * valor] : [p.pessimista * valor, p.otimista * valor]) as [
+      number,
+      number,
+    ],
+    base: (real ? p.base_real : p.base) * valor,
+    investido: valor,
   }));
   // O otimista cresce muito mais rápido que o base; corta o eixo para o cenário base não ficar achatado
   const ultimo = pontos[pontos.length - 1];
   const topo = Math.min(ultimo.faixa[1], ultimo.base * 2.5);
   const marcos = data.projecao.filter((p) => p.ano > 0 && (p.ano === 1 || p.ano % 5 === 0 || p.ano === horizonte));
+  const anoAtual = new Date().getFullYear();
+  // IPCA esperado por ano, agrupando os anos seguidos com o mesmo valor
+  const faixasInflacao: { de: number; ate: number; ipca: number }[] = [];
+  for (const p of data.projecao) {
+    if (p.inflacao === null) continue;
+    const ano = anoAtual + p.ano;
+    const ultimaFaixa = faixasInflacao[faixasInflacao.length - 1];
+    if (ultimaFaixa && ultimaFaixa.ipca === p.inflacao) ultimaFaixa.ate = ano;
+    else faixasInflacao.push({ de: ano, ate: ano, ipca: p.inflacao });
+  }
   const th = "px-3 py-1.5 text-left text-xs font-medium text-gray-500 whitespace-nowrap";
   const td = "px-3 py-1.5 text-sm text-gray-300 whitespace-nowrap";
+  const v = (nominal: number, deflacionado: number) => formatBRL((real ? deflacionado : nominal) * valor);
 
   return (
     <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-3">
@@ -336,8 +359,27 @@ function Projecao({
             <span className="text-gray-500 font-normal"> · exemplo com {formatBRL(VALOR_EXEMPLO)}</span>
           )}
         </h2>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-400">Horizonte</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex rounded border border-gray-700 overflow-hidden">
+            {(
+              [
+                [true, "Em reais de hoje"],
+                [false, "Nominal"],
+              ] as [boolean, string][]
+            ).map(([id, nome]) => (
+              <button
+                key={nome}
+                onClick={() => setReal(id)}
+                aria-pressed={real === id}
+                className={`text-xs px-2.5 py-1 transition-colors ${
+                  real === id ? "bg-green-700 text-white" : "text-gray-400 hover:text-white"
+                }`}
+              >
+                {nome}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-gray-400 ml-2">Horizonte</span>
           {HORIZONTES.map((h) => (
             <button
               key={h}
@@ -352,6 +394,51 @@ function Projecao({
           ))}
         </div>
       </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="bg-gray-950/60 rounded-lg p-3">
+          <p className="text-xs text-gray-500">Rendimento nominal esperado</p>
+          <p className="text-lg font-bold" style={{ color: pctColor(data.retorno_esperado) }}>
+            {formatPercent(data.retorno_esperado)} a.a.
+          </p>
+        </div>
+        <div className="bg-gray-950/60 rounded-lg p-3">
+          <p className="text-xs text-gray-500">Inflação esperada (média no horizonte)</p>
+          <p className="text-lg font-bold text-gray-200">{formatPercent(data.inflacao_esperada_anual)} a.a.</p>
+        </div>
+        <div className="bg-gray-950/60 rounded-lg p-3 border border-green-900">
+          <p className="text-xs text-gray-500">Rendimento real esperado</p>
+          <p className="text-lg font-bold" style={{ color: pctColor(data.retorno_real_futuro) }}>
+            {formatPercent(data.retorno_real_futuro)} a.a.
+          </p>
+          <p className="text-[11px] text-gray-600">(1 + nominal) ÷ (1 + inflação) − 1</p>
+        </div>
+      </div>
+
+      <div className="flex items-end gap-3 flex-wrap text-xs text-gray-400">
+        <div>
+          <p>
+            IPCA esperado: <span className="text-gray-500">{data.fonte_inflacao_esperada ?? "—"}</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5 mt-1">
+            {faixasInflacao.map((f) => (
+              <span key={f.de} className="bg-gray-800 rounded px-2 py-0.5 text-gray-300">
+                <span className="text-gray-500">{f.de === f.ate ? f.de : `${f.de}–${f.ate}`}</span> {formatPercent(f.ipca)}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="w-44 ml-auto">
+          <NumberInput
+            label="Testar outra inflação (% a.a.)"
+            value={inflacao}
+            onChange={setInflacao}
+            step="0.5"
+            placeholder="Focus"
+          />
+        </div>
+      </div>
+
       <ResponsiveContainer width="100%" height={280}>
         <ComposedChart data={pontos} margin={{ top: 8, right: 8, left: 16, bottom: 0 }}>
           <CartesianGrid stroke="#262626" vertical={false} />
@@ -361,20 +448,20 @@ function Projecao({
             allowDataOverflow
             tick={{ fill: "#9ca3af", fontSize: 11 }}
             stroke="#404040"
-            tickFormatter={(v: number) => (v >= 1e6 ? `${formatNumber(v / 1e6, 1)} mi` : `${formatNumber(v / 1e3, 0)} mil`)}
+            tickFormatter={(x: number) => (x >= 1e6 ? `${formatNumber(x / 1e6, 1)} mi` : `${formatNumber(x / 1e3, 0)} mil`)}
           />
           <Tooltip
             contentStyle={{ background: "#111827", border: "1px solid #374151", fontSize: 12 }}
             labelStyle={{ color: "#e5e7eb" }}
-            labelFormatter={(a: number) => `Daqui a ${a} ${a === 1 ? "ano" : "anos"}`}
-            formatter={(v: number | [number, number], nome: string) =>
-              Array.isArray(v) ? [`${formatBRL(v[0])} a ${formatBRL(v[1])}`, nome] : [formatBRL(v), nome]
+            labelFormatter={(a: number) => `Daqui a ${a} ${a === 1 ? "ano" : "anos"} (${anoAtual + a})`}
+            formatter={(x: number | [number, number], nome: string) =>
+              Array.isArray(x) ? [`${formatBRL(x[0])} a ${formatBRL(x[1])}`, nome] : [formatBRL(x), nome]
             }
           />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Area dataKey="faixa" name="Faixa (pessimista a otimista)" stroke="none" fill="#22c55e" fillOpacity={0.15} />
-          <Line dataKey="base" name="Cenário base" stroke="#22c55e" strokeWidth={2.5} dot={false} />
-          <Line dataKey="real" name="Base em reais de hoje" stroke="#9ca3af" strokeDasharray="5 4" strokeWidth={1.5} dot={false} />
+          <Line dataKey="base" name={real ? "Cenário base, em reais de hoje" : "Cenário base"} stroke="#22c55e" strokeWidth={2.5} dot={false} />
+          <Line dataKey="investido" name="Valor investido" stroke="#9ca3af" strokeDasharray="5 4" strokeWidth={1.5} dot={false} />
         </ComposedChart>
       </ResponsiveContainer>
       <div className="overflow-x-auto">
@@ -385,23 +472,30 @@ function Projecao({
               <th className={th}>Pessimista</th>
               <th className={th}>Base</th>
               <th className={th}>Otimista</th>
-              <th className={th}>Base em reais de hoje</th>
-              <th className={th}>Dividendos no ano (base)</th>
+              <th className={th}>Ganho real (base)</th>
+              <th className={th}>Dividendos no ano</th>
               <th className={th}>Por mês</th>
             </tr>
           </thead>
           <tbody>
-            {marcos.map((p) => (
-              <tr key={p.ano}>
-                <td className={`${td} text-gray-400`}>{p.ano} {p.ano === 1 ? "ano" : "anos"}</td>
-                <td className={td}>{formatBRL(p.pessimista * valor)}</td>
-                <td className={`${td} font-semibold text-green-400`}>{formatBRL(p.base * valor)}</td>
-                <td className={td}>{formatBRL(p.otimista * valor)}</td>
-                <td className={td}>{formatBRL(p.base_real * valor)}</td>
-                <td className={td}>{p.dividendos !== null ? formatBRL(p.dividendos * valor) : "—"}</td>
-                <td className={td}>{p.dividendos !== null ? formatBRL((p.dividendos * valor) / 12) : "—"}</td>
-              </tr>
-            ))}
+            {marcos.map((p) => {
+              const div = real ? p.dividendos_real : p.dividendos;
+              return (
+                <tr key={p.ano}>
+                  <td className={`${td} text-gray-400`}>
+                    {p.ano} {p.ano === 1 ? "ano" : "anos"} <span className="text-gray-600">({anoAtual + p.ano})</span>
+                  </td>
+                  <td className={td}>{v(p.pessimista, p.pessimista_real)}</td>
+                  <td className={`${td} font-semibold text-green-400`}>{v(p.base, p.base_real)}</td>
+                  <td className={td}>{v(p.otimista, p.otimista_real)}</td>
+                  <td className={td} style={{ color: pctColor(p.base_real - 1) }}>
+                    {formatBRL((p.base_real - 1) * valor)}
+                  </td>
+                  <td className={td}>{div !== null ? formatBRL(div * valor) : "—"}</td>
+                  <td className={td}>{div !== null ? formatBRL((div * valor) / 12) : "—"}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -409,9 +503,11 @@ function Projecao({
         Base: cresce {formatPercent(data.retorno_esperado)} ao ano, com os dividendos reinvestidos. A faixa vem da
         oscilação de cada ano no histórico e se abre com o tempo: há 10% de chance de ficar abaixo do pessimista e
         10% de passar do otimista, se o futuro se parecer com o passado (o gráfico corta o topo da faixa; os valores
-        estão na tabela). Dividendos do ano = patrimônio no início do
-        ano × DY esperado ({formatPercent(data.dy_esperado)}). "Reais de hoje" desconta a inflação média do período (
-        {formatPercent(data.inflacao_anual)} a.a.). Não é promessa: o passado da bolsa não garante o futuro.
+        estão na tabela). Dividendos do ano = patrimônio no início do ano × DY esperado (
+        {formatPercent(data.dy_esperado)}). <strong className="text-gray-500">Em reais de hoje</strong> = valor ÷
+        inflação esperada acumulada até o ano (Focus do Banco Central: mediana do mercado para o IPCA de cada ano;
+        depois do último ano do Focus, repete o último). Ganho real = quanto o poder de compra cresceu acima do valor
+        investido. Não é promessa: o passado da bolsa não garante o futuro.
       </p>
     </div>
   );
@@ -457,7 +553,13 @@ function Resultado({
           detalhe={
             <>
               <p>
-                Real (acima do IPCA): <span style={{ color: pctColor(data.retorno_real_esperado) }}>
+                Real, com a inflação esperada de {formatPercent(data.inflacao_esperada_anual)}:{" "}
+                <span className="font-semibold" style={{ color: pctColor(data.retorno_real_futuro) }}>
+                  {formatPercent(data.retorno_real_futuro)} a.a.
+                </span>
+              </p>
+              <p>
+                No passado, acima do IPCA: <span style={{ color: pctColor(data.retorno_real_esperado) }}>
                   {formatPercent(data.retorno_real_esperado)} a.a.
                 </span>
               </p>
@@ -654,7 +756,8 @@ function EscolherAcoes({
   // O peso de cada ação é o valor investido nela; o total é o valor da carteira
   const total = itens.reduce((s, i) => s + (i.valor ?? 0), 0);
   const pesos = useMemo<CarteiraItem[]>(() => itens.map((i) => ({ ticker: i.ticker, peso: i.valor ?? 0 })), [itens]);
-  const { data, isFetching, error } = useAnalisarCarteira(pesos, anos, total > 0 ? total : null, horizonte);
+  const { inflacao } = useContext(InflacaoContext);
+  const { data, isFetching, error } = useAnalisarCarteira(pesos, anos, total > 0 ? total : null, horizonte, inflacao);
   const opcoes = useMemo(
     () => [...(todas ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker)),
     [todas],
@@ -855,7 +958,7 @@ function MontarCarteira({
           </p>
           <button
             onClick={() =>
-              setFilters((f) => ({ ...DEFAULT_MONTAR, estrategia: f.estrategia, anos: f.anos, valor: f.valor, horizonte: f.horizonte }))
+              setFilters((f) => ({ ...DEFAULT_MONTAR, estrategia: f.estrategia, anos: f.anos, valor: f.valor, horizonte: f.horizonte, inflacao: f.inflacao }))
             }
             className="w-full text-xs text-gray-500 hover:text-gray-300 transition-colors py-1"
           >
@@ -897,6 +1000,7 @@ export default function CarteiraRecomendada() {
   const [anos, setAnos] = useState(10);
   const [valor, setValor] = useState<number | null>(null);
   const [horizonte, setHorizonte] = useState(10);
+  const [inflacao, setInflacao] = useState<number | null>(null);
   const [montar, setMontar] = useState<MontarCarteiraFilters>(DEFAULT_MONTAR);
 
   const { data: status } = useScreenerStatus();
@@ -911,138 +1015,143 @@ export default function CarteiraRecomendada() {
   // Período e valor valem para os dois modos
   useEffect(() => {
     setMontar((f) =>
-      f.anos === anos && f.valor === valor && f.horizonte === horizonte ? f : { ...f, anos, valor, horizonte },
+      f.anos === anos && f.valor === valor && f.horizonte === horizonte && f.inflacao === inflacao
+        ? f
+        : { ...f, anos, valor, horizonte, inflacao },
     );
-  }, [anos, valor, horizonte]);
+  }, [anos, valor, horizonte, inflacao]);
+  const inflacaoCtx = useMemo(() => ({ inflacao, setInflacao }), [inflacao]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <div className="flex items-center gap-2">
-            <Briefcase className="w-6 h-6 text-green-400" />
-            <h1 className="text-2xl font-bold text-white">Carteira Recomendada</h1>
+    <InflacaoContext.Provider value={inflacaoCtx}>
+      <div className="space-y-6">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <div className="flex items-center gap-2">
+              <Briefcase className="w-6 h-6 text-green-400" />
+              <h1 className="text-2xl font-bold text-white">Carteira Recomendada</h1>
+            </div>
+            <p className="text-sm text-gray-500 mt-1">
+              {lastUpdated ? `Dados do screener de ${lastUpdated}` : "Nenhum dado em cache ainda"}
+            </p>
           </div>
-          <p className="text-sm text-gray-500 mt-1">
-            {lastUpdated ? `Dados do screener de ${lastUpdated}` : "Nenhum dado em cache ainda"}
-          </p>
-        </div>
-        <button
-          onClick={() => refresh.mutate()}
-          disabled={isRefreshing}
-          className="flex items-center gap-2 bg-green-700 hover:bg-green-600 disabled:opacity-60 text-white text-sm px-4 py-2 rounded-lg transition-colors font-medium"
-        >
-          {isRefreshing ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              {status?.running ? `Atualizando... ${status.processed}/${status.total}` : "Iniciando..."}
-            </>
-          ) : (
-            <>
-              <RefreshCw className="w-4 h-4" />
-              Atualizar Dados
-            </>
-          )}
-        </button>
-      </div>
-
-      <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-sm text-gray-400 flex gap-3">
-        <Info className="w-5 h-5 text-green-400 shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <p>
-            <strong className="text-gray-200">Rentabilidade esperada</strong> = quanto a carteira rendeu por ano no
-            período (preço + dividendos reinvestidos, rebalanceada todo ano). <strong className="text-gray-200">
-            Dividendos esperados</strong> = DY médio de 5 anos de cada ação, pelo peso. <strong className="text-gray-200">
-            Risco</strong> = quanto o retorno variou de um ano para o outro (desvio padrão).{" "}
-            <strong className="text-gray-200">Previsibilidade</strong> = 100 × (1 − variação relativa dos dividendos
-            que a carteira recebeu a cada ano).
-          </p>
-          <p className="text-gray-500">
-            É o histórico, não uma promessa: a estratégia "maior rentabilidade" escolhe justamente quem mais subiu no
-            passado, então tende a superestimar o futuro.
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-end gap-4 flex-wrap">
-        <div className="flex rounded-lg border border-gray-700 overflow-hidden">
-          {(
-            [
-              ["montar", "Montar carteira"],
-              ["minhas", "Escolher ações"],
-            ] as [Modo, string][]
-          ).map(([id, nome]) => (
-            <button
-              key={id}
-              onClick={() => setModo(id)}
-              aria-pressed={modo === id}
-              className={`px-4 py-2 text-sm transition-colors ${
-                modo === id ? "bg-green-700 text-white" : "bg-gray-900 text-gray-400 hover:text-white"
-              }`}
-            >
-              {nome}
-            </button>
-          ))}
+          <button
+            onClick={() => refresh.mutate()}
+            disabled={isRefreshing}
+            className="flex items-center gap-2 bg-green-700 hover:bg-green-600 disabled:opacity-60 text-white text-sm px-4 py-2 rounded-lg transition-colors font-medium"
+          >
+            {isRefreshing ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                {status?.running ? `Atualizando... ${status.processed}/${status.total}` : "Iniciando..."}
+              </>
+            ) : (
+              <>
+                <RefreshCw className="w-4 h-4" />
+                Atualizar Dados
+              </>
+            )}
+          </button>
         </div>
 
-        <div>
-          <p className="text-xs text-gray-400 mb-1">Período (anos completos)</p>
-          <div className="flex gap-2">
-            {PERIODOS.map(([p, nome]) => (
+        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-sm text-gray-400 flex gap-3">
+          <Info className="w-5 h-5 text-green-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p>
+              <strong className="text-gray-200">Rentabilidade esperada</strong> = quanto a carteira rendeu por ano no
+              período (preço + dividendos reinvestidos, rebalanceada todo ano). <strong className="text-gray-200">
+              Dividendos esperados</strong> = DY médio de 5 anos de cada ação, pelo peso. <strong className="text-gray-200">
+              Risco</strong> = quanto o retorno variou de um ano para o outro (desvio padrão).{" "}
+              <strong className="text-gray-200">Previsibilidade</strong> = 100 × (1 − variação relativa dos dividendos
+              que a carteira recebeu a cada ano).
+            </p>
+            <p className="text-gray-500">
+              É o histórico, não uma promessa: a estratégia "maior rentabilidade" escolhe justamente quem mais subiu no
+              passado, então tende a superestimar o futuro.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-end gap-4 flex-wrap">
+          <div className="flex rounded-lg border border-gray-700 overflow-hidden">
+            {(
+              [
+                ["montar", "Montar carteira"],
+                ["minhas", "Escolher ações"],
+              ] as [Modo, string][]
+            ).map(([id, nome]) => (
               <button
-                key={p}
-                onClick={() => setAnos(p)}
-                aria-pressed={anos === p}
-                title={p === ANOS_MAX ? "Todo o histórico disponível de cada ação" : undefined}
-                className={`text-xs px-3 py-1.5 rounded border transition-colors ${
-                  anos === p ? "bg-green-700 border-green-600 text-white" : "border-gray-700 text-gray-400 hover:text-white"
+                key={id}
+                onClick={() => setModo(id)}
+                aria-pressed={modo === id}
+                className={`px-4 py-2 text-sm transition-colors ${
+                  modo === id ? "bg-green-700 text-white" : "bg-gray-900 text-gray-400 hover:text-white"
                 }`}
               >
                 {nome}
               </button>
             ))}
           </div>
+
+          <div>
+            <p className="text-xs text-gray-400 mb-1">Período (anos completos)</p>
+            <div className="flex gap-2">
+              {PERIODOS.map(([p, nome]) => (
+                <button
+                  key={p}
+                  onClick={() => setAnos(p)}
+                  aria-pressed={anos === p}
+                  title={p === ANOS_MAX ? "Todo o histórico disponível de cada ação" : undefined}
+                  className={`text-xs px-3 py-1.5 rounded border transition-colors ${
+                    anos === p ? "bg-green-700 border-green-600 text-white" : "border-gray-700 text-gray-400 hover:text-white"
+                  }`}
+                >
+                  {nome}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {modo === "montar" && (
+            <div className="w-48">
+              <NumberInput
+                label="Valor a investir (R$)"
+                value={valor}
+                onChange={(v) => setValor(v !== null && v > 0 ? v : null)}
+                step="1000"
+                placeholder="Opcional"
+              />
+            </div>
+          )}
         </div>
 
-        {modo === "montar" && (
-          <div className="w-48">
-            <NumberInput
-              label="Valor a investir (R$)"
-              value={valor}
-              onChange={(v) => setValor(v !== null && v > 0 ? v : null)}
-              step="1000"
-              placeholder="Opcional"
-            />
+        {status?.cached_count === 0 && !isRefreshing && (
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-12 text-center text-gray-500">
+            Nenhum dado em cache. Clique em <strong className="text-gray-400">Atualizar Dados</strong> para buscar todas as
+            ações da B3 (pode levar alguns minutos).
           </div>
         )}
+
+        {modo === "montar" ? (
+          <MontarCarteira
+            filters={montar}
+            setFilters={setMontar}
+            setHorizonte={setHorizonte}
+            onEditar={(novos) => {
+              setItens(() => novos);
+              setModo("minhas");
+            }}
+          />
+        ) : (
+          <EscolherAcoes
+            itens={itens}
+            setItens={setItens}
+            anos={anos}
+            horizonte={horizonte}
+            setHorizonte={setHorizonte}
+          />
+        )}
       </div>
-
-      {status?.cached_count === 0 && !isRefreshing && (
-        <div className="bg-gray-900 border border-gray-800 rounded-xl p-12 text-center text-gray-500">
-          Nenhum dado em cache. Clique em <strong className="text-gray-400">Atualizar Dados</strong> para buscar todas as
-          ações da B3 (pode levar alguns minutos).
-        </div>
-      )}
-
-      {modo === "montar" ? (
-        <MontarCarteira
-          filters={montar}
-          setFilters={setMontar}
-          setHorizonte={setHorizonte}
-          onEditar={(novos) => {
-            setItens(() => novos);
-            setModo("minhas");
-          }}
-        />
-      ) : (
-        <EscolherAcoes
-          itens={itens}
-          setItens={setItens}
-          anos={anos}
-          horizonte={horizonte}
-          setHorizonte={setHorizonte}
-        />
-      )}
-    </div>
+    </InflacaoContext.Provider>
   );
 }

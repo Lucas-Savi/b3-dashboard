@@ -167,3 +167,80 @@ def ipca_anual(db: Session) -> tuple[dict[int, float], str]:
     if cache and cache.anuais_json:
         return {int(a): v for a, v in json.loads(cache.anuais_json).items()}, cache.fonte or "Banco Central"
     return dict(IPCA_ANUAL), "Tabela IBGE embutida (Banco Central indisponível)"
+
+
+# ---------------------------------------------------------------- Inflação esperada (Focus)
+
+# Pesquisa Focus do Banco Central: mediana das projeções do mercado para o IPCA de cada ano.
+# API aberta (Olinda), sem login. Cache de 24 h no SQLite (indice = "ipca_focus").
+URL_FOCUS = (
+    "https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativasMercadoAnuais"
+)
+
+# Usado se o Banco Central não responder: Focus divulgado em 21/12/2026 (atualizar de vez em quando)
+FOCUS_DATA_PADRAO = "2026-12-21"
+FOCUS_PADRAO: dict[int, float] = {2026: 5.20, 2027: 5.38, 2028: 4.07, 2029: 4.00}
+
+
+def _baixar_focus() -> tuple[dict[int, float], str]:
+    resposta = httpx.get(
+        URL_FOCUS,
+        params={
+            "$top": "100",
+            "$filter": "Indicador eq 'IPCA' and baseCalculo eq 0",
+            "$orderby": "Data desc",
+            "$format": "json",
+            "$select": "Data,DataReferencia,Mediana",
+        },
+        timeout=20,
+    )
+    resposta.raise_for_status()
+    linhas = resposta.json().get("value", [])
+    if not linhas:
+        return {}, ""
+    data = max(l["Data"] for l in linhas)
+    medianas = {
+        int(l["DataReferencia"]): float(l["Mediana"])
+        for l in linhas
+        if l["Data"] == data and l.get("Mediana") is not None
+    }
+    return medianas, data
+
+
+def ipca_esperado(db: Session) -> tuple[dict[int, float], str]:
+    """({ano: IPCA esperado %}, fonte) pela mediana do Focus mais recente."""
+    cache = db.get(InflacaoCache, "ipca_focus")
+    if cache and cache.anuais_json and datetime.utcnow() - cache.updated_at < VALIDADE:
+        return {int(a): v for a, v in json.loads(cache.anuais_json).items()}, cache.fonte or "Focus"
+
+    try:
+        medianas, data = _baixar_focus()
+    except Exception:
+        medianas, data = {}, ""
+
+    if medianas:
+        dia = datetime.strptime(data[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+        fonte = f"Focus do Banco Central de {dia} (mediana)"
+        if cache is None:
+            cache = InflacaoCache(indice="ipca_focus")
+            db.add(cache)
+        cache.anuais_json = json.dumps(medianas)
+        cache.fonte = fonte
+        cache.updated_at = datetime.utcnow()
+        db.commit()
+        return medianas, fonte
+
+    if cache and cache.anuais_json:
+        return {int(a): v for a, v in json.loads(cache.anuais_json).items()}, cache.fonte or "Focus"
+    dia = datetime.strptime(FOCUS_DATA_PADRAO, "%Y-%m-%d").strftime("%d/%m/%Y")
+    return dict(FOCUS_PADRAO), f"Focus de {dia} embutido (Banco Central indisponível)"
+
+
+def inflacao_por_ano_futuro(esperado: dict[int, float], primeiro_ano: int, anos: int) -> list[float]:
+    """IPCA esperado (%) de cada um dos `anos` anos a partir de `primeiro_ano`. Depois do último
+    ano do Focus, repete o último (a projeção de longo prazo do mercado)."""
+    if not esperado:
+        return []
+    ultimo = max(esperado)
+    return [esperado.get(a, esperado[ultimo] if a > ultimo else esperado[min(esperado)])
+            for a in range(primeiro_ano, primeiro_ano + anos)]

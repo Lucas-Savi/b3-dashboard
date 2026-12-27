@@ -399,7 +399,11 @@ export interface CarteiraProjecao {
   pessimista: number;
   otimista: number;
   base_real: number;
+  pessimista_real: number;
+  otimista_real: number;
+  inflacao: number | null;
   dividendos: number | null;
+  dividendos_real: number | null;
 }
 
 export interface CarteiraAno {
@@ -445,6 +449,9 @@ export interface CarteiraResponse {
   valor_final_historico: number | null;
   historico: CarteiraAno[];
   projecao: CarteiraProjecao[];
+  inflacao_esperada_anual: number | null;
+  retorno_real_futuro: number | null;
+  fonte_inflacao_esperada: string | null;
 }
 
 export interface MontarCarteiraFilters {
@@ -457,4 +464,5 @@ export interface MontarCarteiraFilters {
   anos: number;
   valor: number | null;
   horizonte: number;
+  inflacao: number | null;
 }
