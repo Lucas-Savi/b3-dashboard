@@ -21,7 +21,7 @@ Semente fixa: o mesmo pedido dá o mesmo resultado; o botão "Sortear de novo" t
 
 import numpy as np
 
-SIMULACOES = 5000
+SIMULACOES = 20000
 BLOCO_MEDIO = 3  # anos
 CAMINHOS_EXEMPLO = 40
 BARRAS_HISTOGRAMA = 30
