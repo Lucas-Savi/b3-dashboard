@@ -382,6 +382,24 @@ export interface CarteiraAcao {
   valorizacao_anual: number | null;
   volatilidade: number | null;
   pior_ano: number | null;
+  historico: CarteiraAcaoAno[];
+}
+
+export interface CarteiraAcaoAno {
+  ano: number;
+  total: number;
+  dividendos: number;
+  valorizacao: number;
+  sem_proventos: boolean;
+}
+
+export interface CarteiraProjecao {
+  ano: number;
+  base: number;
+  pessimista: number;
+  otimista: number;
+  base_real: number;
+  dividendos: number | null;
 }
 
 export interface CarteiraAno {
@@ -426,6 +444,7 @@ export interface CarteiraResponse {
   retorno_acumulado: number | null;
   valor_final_historico: number | null;
   historico: CarteiraAno[];
+  projecao: CarteiraProjecao[];
 }
 
 export interface MontarCarteiraFilters {
@@ -437,4 +456,5 @@ export interface MontarCarteiraFilters {
   apenas_graham: boolean;
   anos: number;
   valor: number | null;
+  horizonte: number;
 }

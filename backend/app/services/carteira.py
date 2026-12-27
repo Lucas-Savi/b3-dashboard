@@ -31,7 +31,6 @@ from statistics import mean, pstdev, stdev
 from sqlalchemy.orm import Session
 
 from app.models.stock import ScreenerEntry
-from app.services import retorno_real
 from app.services.ranking import dy_base
 from app.services.setores import SETORES
 
@@ -39,6 +38,10 @@ ANOS_PADRAO = 10
 # Ação com menos anos de cotação que isso no período fica fora da montagem automática
 MIN_ANOS = 5
 ESTRATEGIAS = ("rentabilidade", "risco", "recorrencia")
+# "Máximo": anos suficientes para pegar todo o histórico do Yahoo (desde 2000)
+ANOS_MAX = 30
+HORIZONTE_PADRAO = 10
+Z_FAIXA = 1.2816  # percentis 10% e 90% da normal
 
 def empresa_de(ticker: str) -> str:
     """ITUB3, ITUB4 → ITUB (a mesma empresa)."""
@@ -63,18 +66,30 @@ def _janela(anos: int, ultimo_ano: int) -> list[int]:
     return list(range(ultimo_ano - anos + 1, ultimo_ano + 1))
 
 
+def _inicio_proventos(retornos: list[dict]) -> int | None:
+    """
+    Primeiro ano com provento registrado. O Yahoo só tem proventos das ações da B3 a partir de
+    2005–2010, embora tenha cotações desde 2000: antes disso, "0 de dividendo" é falta de dado
+    (Itaú, por exemplo, sempre pagou). Por isso, nos anos anteriores ao primeiro provento a ação
+    fica fora das contas de retorno total. Quem nunca registrou provento usa todos os anos.
+    """
+    return min((r["ano"] for r in retornos if r["dividendos"] > 0), default=None)
+
+
 def _por_ano(e: ScreenerEntry, janela: list[int]) -> dict[int, dict]:
-    """{ano: {"total": fração, "dividendos": fração}} só nos anos da janela."""
+    """{ano: {"total": fração, "dividendos": fração}} nos anos da janela com proventos confiáveis."""
     if not e.retornos_json:
         return {}
+    retornos = json.loads(e.retornos_json)
+    inicio = _inicio_proventos(retornos) or 0
     dentro = set(janela)
     return {
         r["ano"]: {
             "total": (r["valorizacao"] + r["dividendos"]) / 100,
             "dividendos": r["dividendos"] / 100,
         }
-        for r in json.loads(e.retornos_json)
-        if r["ano"] in dentro
+        for r in retornos
+        if r["ano"] in dentro and r["ano"] >= inicio
     }
 
 
@@ -118,13 +133,25 @@ def _correlacao(a: dict[int, dict], b: dict[int, dict]) -> float | None:
     return cov / math.sqrt(va * vb)
 
 
+def _anual(fator: float, anos: int) -> float | None:
+    """Média anual composta de um fator acumulado em `anos` anos."""
+    if anos <= 0:
+        return None
+    return fator ** (1 / anos) - 1 if fator > 0 else -1.0
+
+
 def _pct(v: float | None, casas: int = 2) -> float | None:
     return None if v is None else round(v * 100, casas)
 
 
-def _resumo_acao(e: ScreenerEntry, serie: dict[int, dict], ipca: dict[int, float], anos: int, ultimo_ano: int):
-    resumo = retorno_real.resumir(json.loads(e.retornos_json), ipca, anos, ultimo_ano) if e.retornos_json else None
+def _resumo_acao(e: ScreenerEntry, serie: dict[int, dict], ipca: dict[int, float], janela: list[int]):
     totais = [serie[a]["total"] for a in sorted(serie)]
+    total_aa = _anual(math.prod(1 + t for t in totais), len(totais))
+    anos_ipca = [a for a in serie if a in ipca]
+    real_aa = None
+    if total_aa is not None and len(anos_ipca) == len(serie):
+        inflacao = _anual(math.prod(1 + ipca[a] / 100 for a in anos_ipca), len(anos_ipca))
+        real_aa = (1 + total_aa) / (1 + inflacao) - 1
     return {
         "ticker": e.ticker,
         "company_name": e.company_name,
@@ -137,13 +164,34 @@ def _resumo_acao(e: ScreenerEntry, serie: dict[int, dict], ipca: dict[int, float
         "recorrencia": e.recorrencia,
         "estabilidade": e.estabilidade,
         "previsibilidade": previsibilidade(e),
-        "anos": resumo["anos"] if resumo else len(serie),
-        "retorno_total_anual": resumo["retorno_total_anual"] if resumo else None,
-        "retorno_real_anual": resumo["retorno_real_anual"] if resumo else None,
-        "valorizacao_anual": resumo["valorizacao_anual"] if resumo else None,
+        "anos": len(serie),
+        "retorno_total_anual": _pct(total_aa),
+        "retorno_real_anual": _pct(real_aa),
+        "valorizacao_anual": _pct(_anual(math.prod(1 + v["total"] - v["dividendos"] for v in serie.values()), len(serie))),
         "volatilidade": _pct(_volatilidade(totais)),
         "pior_ano": _pct(min(totais)) if totais else None,
+        "historico": _historico_acao(e, janela),
     }
+
+
+def _historico_acao(e: ScreenerEntry, janela: list[int]) -> list[dict]:
+    """Todos os anos da janela com cotação; `sem_proventos` = antes do primeiro provento no Yahoo."""
+    if not e.retornos_json:
+        return []
+    retornos = json.loads(e.retornos_json)
+    inicio = _inicio_proventos(retornos) or 0
+    dentro = set(janela)
+    return [
+        {
+            "ano": r["ano"],
+            "total": round(r["valorizacao"] + r["dividendos"], 2),
+            "dividendos": round(r["dividendos"], 2),
+            "valorizacao": round(r["valorizacao"], 2),
+            "sem_proventos": r["ano"] < inicio,
+        }
+        for r in retornos
+        if r["ano"] in dentro
+    ]
 
 
 def analisar(
@@ -153,6 +201,7 @@ def analisar(
     anos: int = ANOS_PADRAO,
     valor: float | None = None,
     ultimo_ano: int | None = None,
+    horizonte: int = HORIZONTE_PADRAO,
 ) -> dict:
     """
     itens: [(ticker, peso em %)]. Sem peso (0 ou vazio) = divide igualmente o que falta para 100%;
@@ -194,7 +243,7 @@ def analisar(
 
     acoes = []
     for (e, _), w, serie in zip(entradas, pesos, series):
-        acao = _resumo_acao(e, serie, ipca, anos, ultimo_ano)
+        acao = _resumo_acao(e, serie, ipca, janela)
         acao["peso"] = round(w * 100, 2)
         acoes.append(acao)
 
@@ -228,7 +277,7 @@ def analisar(
     resultado["correlacao_media"] = round(mean(pares), 2) if pares else None
 
     if not carteira:
-        return resultado | {"historico": []}
+        return resultado | {"historico": [], "projecao": []}
 
     totais = [c["total"] for c in carteira]
     divs = [c["dividendos"] for c in carteira]
@@ -279,7 +328,47 @@ def analisar(
     }
     if valor:
         resultado["valor_final_historico"] = round(valor * fator, 2)
+    resultado["projecao"] = projetar(totais, retorno_aa, inflacao_aa, dy, horizonte)
     return resultado
+
+
+def projetar(
+    totais: list[float],
+    retorno_aa: float,
+    inflacao_aa: float | None,
+    dy: float | None,
+    horizonte: int = HORIZONTE_PADRAO,
+) -> list[dict]:
+    """
+    Projeção para os próximos `horizonte` anos, supondo que a carteira repita o comportamento do
+    período: crescimento mediano = retorno a.a. histórico; faixa pelo desvio padrão dos retornos
+    anuais em escala logarítmica, que se abre com √anos (modelo lognormal):
+        fator(k) = exp(μ·k + z·σ·√k), μ = ln(1 + retorno a.a.), σ = desvio de ln(1 + retorno do ano)
+    z = ±1,2816 → 10% de chance de ficar abaixo do pessimista e 10% de passar do otimista.
+    Real = fator ÷ (1 + inflação a.a. do período)^k. Dividendos do ano = fator do início do ano × DY.
+    """
+    if len(totais) < 3 or retorno_aa <= -1:
+        return []
+    logs = [math.log(1 + t) for t in totais if t > -1]
+    if len(logs) < 3:
+        return []
+    mu = math.log(1 + retorno_aa)
+    sigma = stdev(logs)
+    inf = inflacao_aa or 0.0
+    pontos = []
+    for k in range(horizonte + 1):
+        base = math.exp(mu * k)
+        abre = Z_FAIXA * sigma * math.sqrt(k)
+        anterior = math.exp(mu * (k - 1)) if k > 0 else None
+        pontos.append({
+            "ano": k,
+            "base": round(base, 4),
+            "pessimista": round(math.exp(mu * k - abre), 4),
+            "otimista": round(math.exp(mu * k + abre), 4),
+            "base_real": round(base / (1 + inf) ** k, 4),
+            "dividendos": round(anterior * dy / 100, 4) if anterior is not None and dy is not None else None,
+        })
+    return pontos
 
 
 def _candidatas(
@@ -326,6 +415,7 @@ def montar(
     anos: int = ANOS_PADRAO,
     valor: float | None = None,
     ultimo_ano: int | None = None,
+    horizonte: int = HORIZONTE_PADRAO,
 ) -> dict:
     ultimo_ano = ultimo_ano or datetime.now().year - 1
     janela = _janela(anos, ultimo_ano)
@@ -371,5 +461,5 @@ def montar(
             if cabe(c[0]):
                 escolher(c)
 
-    analise = analisar(db, [(e.ticker, 1.0) for e, _ in escolhidas], ipca, anos, valor, ultimo_ano)
+    analise = analisar(db, [(e.ticker, 1.0) for e, _ in escolhidas], ipca, anos, valor, ultimo_ano, horizonte)
     return analise | {"estrategia": estrategia, "candidatas": len(candidatas)}

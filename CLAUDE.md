@@ -106,7 +106,10 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 - Antifrágil: positivo em todos os mandatos (mín. 5) e sem relação clara com o lado. Ordena pelo pior mandato
 
 ### 11. Carteira recomendada (aba `/carteira`, menu "Carteira")
-- Usa o cache do screener (`retornos_json`, DY, recorrência, estabilidade). Período 5/10/15 anos completos e valor a investir (opcional, para a renda em R$)
+- Usa o cache do screener (`retornos_json`, DY, recorrência, estabilidade). Período 5/10/15/20 anos completos ou "Máximo" (`anos=30`, todo o histórico) e valor a investir (opcional, para a renda em R$)
+- O Yahoo tem cotações da B3 desde 2000, mas proventos só a partir de 2005–2010: os anos de cada ação antes do primeiro provento registrado ficam fora das contas (aparecem em cinza no ano a ano)
+- Comportamento por ação: R$ 100 investidos (linha por ação + carteira, escala log) e mapa de calor do retorno total de cada ano
+- Projeção (`horizonte` = 5/10/20/30 anos): lognormal com μ = ln(1 + retorno a.a. da carteira) e σ = desvio de ln(1 + retorno do ano); faixa nos percentis 10% e 90% (z = ±1,2816 × σ√k); "reais de hoje" divide pela inflação média do período; dividendos do ano = patrimônio no início do ano × DY esperado
 - **Escolher ações** (`POST /api/carteira/analisar`): pesos em %; em branco = divide o que falta para 100%. Carteira rebalanceada todo ano; ação sem cotação num ano tem o peso dividido entre as outras. Lista salva em `localStorage` (`b3_carteira_itens`)
 - Mostra: rentabilidade esperada = média anual composta do retorno total da carteira no período (e real, Fisher); dividendos esperados = Σ peso × DY base (DY 5A, ou 12M); risco = desvio padrão dos retornos anuais, faixa média ± 1 desvio, pior ano, correlação média; previsibilidade = 100 × (1 − CV dos dividendos anuais da carteira)
 - **Montar carteira** (`GET /api/carteira/montar?estrategia=rentabilidade|risco|recorrencia`): candidatas pagaram nos últimos 12 meses, recorrência ≥ 80%, DY ≥ 4%, ≥ 5 anos de cotação (ajustáveis). Uma classe por empresa (4 letras), máx. 2 por setor (setores da aba Setores, senão do Yahoo), pesos iguais. Rentabilidade = maior retorno a.a.; risco = guloso que adiciona a ação que menos aumenta a volatilidade; recorrência = maior média de recorrência e estabilidade (empate: maior DY)
