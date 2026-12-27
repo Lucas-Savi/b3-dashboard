@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -11,11 +12,24 @@ from app.services import inflacao as inflacao_svc
 router = APIRouter(prefix="/carteira", tags=["Carteira recomendada"])
 
 
+def _inflacao_futura(db: Session, horizonte: int, fixa: float | None) -> tuple[list[float], str]:
+    """IPCA esperado de cada ano da projeção: o valor fixo informado na tela, ou o Focus."""
+    if fixa is not None:
+        return [fixa] * horizonte, "Informada por você"
+    esperado, fonte = inflacao_svc.ipca_esperado(db)
+    return inflacao_svc.inflacao_por_ano_futuro(esperado, datetime.now().year + 1, horizonte), fonte
+
+
 @router.post("/analisar", response_model=CarteiraResponse)
 def analisar_carteira(req: CarteiraRequest, db: Session = Depends(get_db)):
     """Rentabilidade esperada, risco e previsibilidade dos dividendos das ações escolhidas."""
     ipca, _ = inflacao_svc.ipca_anual(db)
-    return svc.analisar(db, [(i.ticker, i.peso or 0.0) for i in req.itens], ipca, req.anos, req.valor, horizonte=req.horizonte)
+    futura, fonte = _inflacao_futura(db, req.horizonte, req.inflacao)
+    resultado = svc.analisar(
+        db, [(i.ticker, i.peso or 0.0) for i in req.itens], ipca, req.anos, req.valor,
+        horizonte=req.horizonte, inflacao_futura=futura,
+    )
+    return resultado | {"fonte_inflacao_esperada": fonte}
 
 
 @router.get("/montar", response_model=CarteiraResponse)
@@ -29,11 +43,15 @@ def montar_carteira(
     anos: int = Query(svc.ANOS_PADRAO, ge=5, le=svc.ANOS_MAX),
     valor: float | None = Query(None, gt=0),
     horizonte: int = Query(svc.HORIZONTE_PADRAO, ge=1, le=40),
+    inflacao: float | None = Query(None, ge=-5, le=50, description="IPCA esperado fixo (% a.a.); vazio = Focus"),
     db: Session = Depends(get_db),
 ):
     """Monta a carteira pela estratégia escolhida, sobre o cache do screener."""
     ipca, _ = inflacao_svc.ipca_anual(db)
-    return svc.montar(
+    futura, fonte = _inflacao_futura(db, horizonte, inflacao)
+    resultado = svc.montar(
         db, estrategia, ipca, n=n, max_por_setor=max_por_setor, recorrencia_min=recorrencia_min,
         dy_min=dy_min, apenas_graham=apenas_graham, anos=anos, valor=valor, horizonte=horizonte,
+        inflacao_futura=futura,
     )
+    return resultado | {"fonte_inflacao_esperada": fonte}
