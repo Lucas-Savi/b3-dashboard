@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import init_db
-from app.routers import correlacao, fundamentals, governos, graham, investidor_inteligente, quotes, ranking, screener
+from app.routers import carteira, correlacao, fundamentals, governos, graham, investidor_inteligente, quotes, ranking, screener
 
 app = FastAPI(
     title="Analisador de Ações B3",
@@ -25,6 +25,7 @@ app.include_router(ranking.router, prefix="/api")
 app.include_router(investidor_inteligente.router, prefix="/api")
 app.include_router(correlacao.router, prefix="/api")
 app.include_router(governos.router, prefix="/api")
+app.include_router(carteira.router, prefix="/api")
 
 
 @app.on_event("startup")

@@ -105,6 +105,12 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 - Esquerda × direita: retorno encadeado de cada lado, diferença das médias por mandato, correlação com "direita = 1" e p-valor por permutação exata dos rótulos entre mandatos (< 0,10 = "melhor na direita/esquerda")
 - Antifrágil: positivo em todos os mandatos (mín. 5) e sem relação clara com o lado. Ordena pelo pior mandato
 
+### 11. Carteira recomendada (aba `/carteira`, menu "Carteira")
+- Usa o cache do screener (`retornos_json`, DY, recorrência, estabilidade). Período 5/10/15 anos completos e valor a investir (opcional, para a renda em R$)
+- **Escolher ações** (`POST /api/carteira/analisar`): pesos em %; em branco = divide o que falta para 100%. Carteira rebalanceada todo ano; ação sem cotação num ano tem o peso dividido entre as outras. Lista salva em `localStorage` (`b3_carteira_itens`)
+- Mostra: rentabilidade esperada = média anual composta do retorno total da carteira no período (e real, Fisher); dividendos esperados = Σ peso × DY base (DY 5A, ou 12M); risco = desvio padrão dos retornos anuais, faixa média ± 1 desvio, pior ano, correlação média; previsibilidade = 100 × (1 − CV dos dividendos anuais da carteira)
+- **Montar carteira** (`GET /api/carteira/montar?estrategia=rentabilidade|risco|recorrencia`): candidatas pagaram nos últimos 12 meses, recorrência ≥ 80%, DY ≥ 4%, ≥ 5 anos de cotação (ajustáveis). Uma classe por empresa (4 letras), máx. 2 por setor (setores da aba Setores, senão do Yahoo), pesos iguais. Rentabilidade = maior retorno a.a.; risco = guloso que adiciona a ação que menos aumenta a volatilidade; recorrência = maior média de recorrência e estabilidade (empate: maior DY)
+
 ---
 
 ## Estrutura de Pastas
