@@ -13,7 +13,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
@@ -26,7 +26,7 @@ import {
 } from "../hooks/useSwingTrade";
 import { formatBRL, formatLargeNumber, formatPercent } from "../lib/formatters";
 import { baixarCsvSwing, lerCsvSwing } from "../lib/swingCsv";
-import type { SwingEntry, SwingParams, SwingResumo, VolSwing } from "../types";
+import type { SwingEntry, SwingParams, SwingResumo, SwingTrade, VolSwing } from "../types";
 
 type SortKey =
   | "preco_base"
@@ -39,7 +39,9 @@ type SortKey =
   | "prob_tocar_alvo"
   | "prob_tocar_stop"
   | "prob_alvo_antes_stop"
-  | "vol_anual_recente";
+  | "vol_anual_recente"
+  | "liquido_mediano"
+  | "prob_pagar_imposto";
 type SortDir = "asc" | "desc";
 
 // Botões "Ordenar por": vários marcados = média das posições em cada critério
@@ -50,7 +52,10 @@ const PRESETS: { label: string; key: SortKey; dir: SortDir }[] = [
   { label: "Alvo antes do stop", key: "prob_alvo_antes_stop", dir: "desc" },
   { label: "Chance de tocar o alvo", key: "prob_tocar_alvo", dir: "desc" },
   { label: "Menor chance de stop", key: "prob_tocar_stop", dir: "asc" },
+  { label: "Líquido mediano (R$)", key: "liquido_mediano", dir: "desc" },
+  { label: "Menor chance de pagar IR", key: "prob_pagar_imposto", dir: "asc" },
 ];
+const CHAVE_VALOR = "b3_swing_valor";
 const PADRAO = [PRESETS[0].label, PRESETS[1].label];
 
 const HORIZONTES = [
@@ -164,7 +169,7 @@ function Botoes<T extends string | number>({
 }
 
 /** Leque de preços dia a dia de uma ação, com os últimos 3 meses antes. */
-function Detalhe({ e, params }: { e: SwingEntry; params: SwingParams }) {
+function Detalhe({ e, params, largura }: { e: SwingEntry; params: SwingParams; largura: number | null }) {
   const { data, isLoading } = useSwingDetalhe(e.ticker, params);
   const pontos = useMemo(() => {
     if (!data) return [];
@@ -199,7 +204,11 @@ function Detalhe({ e, params }: { e: SwingEntry; params: SwingParams }) {
   const stop = e.preco_base * (1 - params.stop / 100);
 
   return (
-    <div className="px-4 py-4 bg-gray-950/60 grid md:grid-cols-[2fr_1fr] gap-6">
+    // Com a tabela mais larga que a tela, o detalhe fica preso à esquerda na largura visível
+    <div
+      className="px-4 py-4 bg-gray-950/60 grid md:grid-cols-[2fr_1fr] gap-6 sticky left-0"
+      style={largura ? { width: largura } : undefined}
+    >
       <div>
         <p className="text-xs text-gray-400 mb-2">
           Últimos 3 meses e os próximos {params.horizonte} pregões de {e.ticker}. Faixa clara = 90% dos futuros; escura
@@ -271,6 +280,36 @@ function Detalhe({ e, params }: { e: SwingEntry; params: SwingParams }) {
           <span className="text-gray-500">Stop {formatBRL(stop)}:</span> toca em {formatPercent(e.prob_tocar_stop)}, fecha
           abaixo em {formatPercent(e.prob_abaixo_stop)}
         </p>
+        {e.valor !== null && e.liquido_mediano !== null && (
+          <div className="border border-gray-800 rounded-lg p-2 my-1 space-y-1">
+            <p className="text-gray-300">Trade de {formatBRL(e.valor)}, no cenário mediano:</p>
+            <p>
+              <span className="text-gray-500">Lucro bruto (já sem custos):</span> {formatBRL(e.lucro_mediano)}
+            </p>
+            <p>
+              <span className="text-gray-500">Imposto (15%):</span> {formatBRL(e.imposto_mediano)} ·{" "}
+              <span className="text-gray-500">em média:</span> {formatBRL(e.imposto_medio)}
+            </p>
+            <p>
+              <span className="text-gray-500">Líquido:</span>{" "}
+              <span className="font-semibold" style={{ color: pctColor(e.liquido_mediano) }}>
+                {formatBRL(e.liquido_mediano)}
+              </span>{" "}
+              ({formatPercent(e.retorno_liquido_mediano)})
+            </p>
+            <p>
+              <span className="text-gray-500">Faixa de 90% do líquido:</span> {formatBRL(e.liquido_p5)} a{" "}
+              {formatBRL(e.liquido_p95)}
+            </p>
+            <p>
+              <span className="text-gray-500">Chance de pagar IR:</span> {formatPercent(e.prob_pagar_imposto)} ·{" "}
+              <span className="text-gray-500">de lucro líquido:</span> {formatPercent(e.prob_lucro_liquido)}
+            </p>
+            <p>
+              <span className="text-gray-500">Custos (compra + venda):</span> {formatBRL(e.custos_medios)}
+            </p>
+          </div>
+        )}
         <p>
           <span className="text-gray-500">Volatilidade a.a.:</span> {formatPercent(e.vol_anual_recente)} hoje ·{" "}
           {formatPercent(e.vol_anual_historica)} no histórico
@@ -440,6 +479,11 @@ function Avaliar({ top }: { top: number }) {
   }
 
   const linhas = dados?.linhas ?? [];
+  const comLiquido = linhas.some((l) => l.liquido_real !== undefined && l.liquido_real !== null);
+  const valorArquivo = linhas.find((l) => l.valor)?.valor ?? null;
+  const somaLiquido = (ls: typeof linhas) => ls.reduce((s, l) => s + (l.liquido_real ?? 0), 0);
+  const avaliadas = linhas.filter((l) => !l.sem_dado);
+  const topLinhas = [...avaliadas].sort((a, b) => (a.posicao ?? 1e9) - (b.posicao ?? 1e9)).slice(0, top);
   const pendentes = linhas.filter((l) => !l.sem_dado && !l.completo).length;
   const visiveis = verTodas ? linhas : linhas.slice(0, 30);
 
@@ -493,6 +537,26 @@ function Avaliar({ top }: { top: number }) {
             {dados.resumo.sem_dado > 0 && ` ${dados.resumo.sem_dado} sem cotação depois da data base.`}
           </p>
           <ResumoAvaliacao r={dados.resumo} rotuloTop={`${dados.resumo.top} primeiras do arquivo`} />
+          {comLiquido && valorArquivo !== null && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <Cartao
+                titulo={`Líquido de ${formatBRL(valorArquivo)} em cada uma das ${topLinhas.length} primeiras`}
+                valor={formatBRL(somaLiquido(topLinhas))}
+                detalhe={`Média por trade: ${formatBRL(somaLiquido(topLinhas) / Math.max(1, topLinhas.length))}`}
+                cor={pctColor(somaLiquido(topLinhas))}
+              />
+              <Cartao
+                titulo="Imposto que essas pagariam"
+                valor={formatBRL(topLinhas.reduce((s, l) => s + (l.imposto_real ?? 0), 0))}
+                detalhe="Cada trade sozinho no mês (com várias, as vendas somam e a isenção some)"
+              />
+              <Cartao
+                titulo="Líquido médio por trade (todas)"
+                valor={formatBRL(somaLiquido(avaliadas) / Math.max(1, avaliadas.length))}
+                cor={pctColor(somaLiquido(avaliadas))}
+              />
+            </div>
+          )}
 
           <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-x-auto">
             <table className="w-full text-sm">
@@ -509,6 +573,7 @@ function Avaliar({ top }: { top: number }) {
                   </th>
                   <th className="px-2 py-2 text-left">Chance de alta</th>
                   <th className="px-2 py-2 text-left">Na faixa de 90%</th>
+                  {comLiquido && <th className="px-2 py-2 text-left">Líquido real (R$)</th>}
                 </tr>
               </thead>
               <tbody>
@@ -521,7 +586,7 @@ function Avaliar({ top }: { top: number }) {
                       {formatPercent(l.p5)} a {formatPercent(l.p95)}
                     </td>
                     {l.sem_dado ? (
-                      <td colSpan={5} className="px-2 py-1.5 text-gray-500">
+                      <td colSpan={comLiquido ? 6 : 5} className="px-2 py-1.5 text-gray-500">
                         Sem cotação depois da data base
                       </td>
                     ) : (
@@ -544,6 +609,14 @@ function Avaliar({ top }: { top: number }) {
                             <XCircle className="w-4 h-4 text-red-400" />
                           )}
                         </td>
+                        {comLiquido && (
+                          <td className="px-2 py-1.5" style={{ color: pctColor(l.liquido_real ?? null) }}>
+                            {formatBRL(l.liquido_real ?? null)}
+                            {(l.imposto_real ?? 0) > 0 && (
+                              <span className="text-xs text-gray-500"> (IR {formatBRL(l.imposto_real ?? null)})</span>
+                            )}
+                          </td>
+                        )}
                       </>
                     )}
                   </tr>
@@ -663,6 +736,32 @@ export default function SwingTrade() {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
   const [criterios, setCriterios] = useState<string[]>(PADRAO);
   const [aberto, setAberto] = useState<string | null>(null);
+  const caixaTabela = useRef<HTMLDivElement>(null);
+  const [largura, setLargura] = useState<number | null>(null);
+  useEffect(() => {
+    const el = caixaTabela.current;
+    if (!el) return;
+    const obs = new ResizeObserver(() => setLargura(el.clientWidth));
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  const [valorTrade, setValorTrade] = useState<number | null>(() => {
+    const salvo = localStorage.getItem(CHAVE_VALOR);
+    if (salvo === null) return 20000;
+    const v = parseFloat(salvo);
+    return Number.isNaN(v) ? null : v;
+  });
+  const [outrasVendas, setOutrasVendas] = useState<number | null>(null);
+  const [custoPct, setCustoPct] = useState<number | null>(0.03);
+  const [corretagem, setCorretagem] = useState<number | null>(null);
+  useEffect(() => localStorage.setItem(CHAVE_VALOR, valorTrade === null ? "" : String(valorTrade)), [valorTrade]);
+  const trade: SwingTrade = {
+    valor: valorTrade && valorTrade > 0 ? valorTrade : null,
+    outras_vendas: Math.max(0, outrasVendas ?? 0),
+    custo_pct: Math.max(0, custoPct ?? 0),
+    corretagem: Math.max(0, corretagem ?? 0),
+  };
+  const comValor = trade.valor !== null;
 
   const params: SwingParams = {
     horizonte,
@@ -677,7 +776,7 @@ export default function SwingTrade() {
   const refresh = useRefreshSwing();
   const isRefreshing = status?.running || refresh.isPending;
   const temDados = (status?.cached_count ?? 0) > 0;
-  const { data, isLoading, isFetching, error } = useSwingRanking(params, temDados);
+  const { data, isLoading, isFetching, error } = useSwingRanking(params, trade, temDados);
 
   const filtradas = useMemo(
     () =>
@@ -691,7 +790,8 @@ export default function SwingTrade() {
     [data, volumeMin, altaMin, medianaMin, apenasGraham],
   );
 
-  const ativos = PRESETS.filter((p) => criterios.includes(p.label));
+  const presets = PRESETS.filter((p) => comValor || (p.key !== "liquido_mediano" && p.key !== "prob_pagar_imposto"));
+  const ativos = presets.filter((p) => criterios.includes(p.label));
   const media = useMemo(
     () => rankCombinado(filtradas, ativos.length ? ativos : [PRESETS[0]]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -706,7 +806,10 @@ export default function SwingTrade() {
     setSort((prev) =>
       prev?.key === key
         ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
-        : { key, dir: key === "prob_tocar_stop" || key === "vol_anual_recente" ? "asc" : "desc" },
+        : {
+            key,
+            dir: key === "prob_tocar_stop" || key === "vol_anual_recente" || key === "prob_pagar_imposto" ? "asc" : "desc",
+          },
     );
     setCriterios([]);
   }
@@ -787,6 +890,22 @@ export default function SwingTrade() {
             <strong className="text-gray-200">envie o arquivo</strong> no fim da página para ver se fechou. O teste no
             passado faz o mesmo para os últimos 12 meses na hora.
           </p>
+          <p>
+            <strong className="text-gray-200">Imposto</strong> (operação comum de pessoa física): 15% sobre o lucro
+            líquido de custos. Fica isento quando o total de <em>vendas</em> de ações no mês é de até R$ 20.000 (conta o
+            valor vendido, não o lucro, e somam todas as vendas do mês). Num trade de R$ 20.000, qualquer lucro já faz a
+            venda passar do limite. O IRRF de 0,005% retido na venda é descontado do DARF. Prejuízo pode ser compensado
+            em lucros futuros (não entra aqui). Fonte:{" "}
+            <a
+              href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1/isencoes"
+              target="_blank"
+              rel="noreferrer"
+              className="text-green-400 hover:underline"
+            >
+              Receita Federal
+            </a>
+            .
+          </p>
           <p className="text-gray-500">
             Em 1 mês o acaso domina: a faixa de resultados importa mais que a mediana. Não é recomendação de compra.
           </p>
@@ -795,6 +914,32 @@ export default function SwingTrade() {
 
       <div className="flex gap-6 items-start flex-col lg:flex-row">
         <aside className="w-full lg:w-64 shrink-0 bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-4">
+          <NumberFilter
+            label="Valor do trade (R$)"
+            value={valorTrade}
+            onChange={setValorTrade}
+            step="1000"
+            placeholder="Ex.: 20000"
+            description="Mostra lucro, imposto e líquido em R$ por ação"
+          />
+          {comValor && (
+            <>
+              <NumberFilter
+                label="Outras vendas de ações no mês (R$)"
+                value={outrasVendas}
+                onChange={setOutrasVendas}
+                step="1000"
+                placeholder="0"
+                description="Somam para o limite de isenção de R$ 20 mil"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <NumberFilter label="Custos (% por ordem)" value={custoPct} onChange={setCustoPct} step="0.01" placeholder="0" />
+                <NumberFilter label="Corretagem (R$/ordem)" value={corretagem} onChange={setCorretagem} step="1" placeholder="0" />
+              </div>
+              <p className="text-xs text-gray-600 -mt-2">Emolumentos da B3 ≈ 0,03%; corretagem zero na maioria das corretoras</p>
+            </>
+          )}
+          <hr className="border-gray-800" />
           <div>
             <p className="text-xs text-gray-400 mb-1">Período simulado</p>
             <Botoes opcoes={HORIZONTES} valor={horizonte} onChange={setHorizonte} />
@@ -860,7 +1005,7 @@ export default function SwingTrade() {
               Marque um ou mais. Com vários, vale a média das posições em cada critério.
             </p>
             <div className="grid grid-cols-2 gap-2">
-              {PRESETS.map((p) => (
+              {presets.map((p) => (
                 <button
                   key={p.label}
                   onClick={() => toggleCriterio(p.label)}
@@ -897,6 +1042,9 @@ export default function SwingTrade() {
               setMedianaMin(null);
               setApenasGraham(false);
               setTop(20);
+              setOutrasVendas(null);
+              setCustoPct(0.03);
+              setCorretagem(null);
               setSort(null);
               setCriterios(PADRAO);
             }}
@@ -914,7 +1062,15 @@ export default function SwingTrade() {
             </span>
             {ordenadas.length > 0 && (
               <button
-                onClick={() => baixarCsvSwing(ordenadas, { horizonte, alvo: params.alvo, stop: params.stop, metodo })}
+                onClick={() => baixarCsvSwing(ordenadas, {
+                    horizonte,
+                    alvo: params.alvo,
+                    stop: params.stop,
+                    metodo,
+                    outras_vendas: trade.outras_vendas,
+                    custo_pct: trade.custo_pct,
+                    corretagem: trade.corretagem,
+                  })}
                 className="flex items-center gap-1 text-sm text-green-400 hover:text-green-300"
                 title="Baixa as ações filtradas, na ordem da tabela, para avaliar no fim do período"
               >
@@ -931,7 +1087,7 @@ export default function SwingTrade() {
             </p>
           )}
 
-          <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-x-auto">
+          <div ref={caixaTabela} className="bg-gray-900 border border-gray-800 rounded-xl overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-gray-800">
                 <tr>
@@ -949,6 +1105,20 @@ export default function SwingTrade() {
                   <th className={thSort} onClick={() => toggleSort("p50")} title="Retorno mediano no período simulado">
                     Mediana <SortIcon col="p50" />
                   </th>
+                  {comValor && (
+                    <th
+                      className={thSort}
+                      onClick={() => toggleSort("liquido_mediano")}
+                      title={`Lucro líquido de custos e imposto no cenário mediano, com ${formatBRL(trade.valor)}`}
+                    >
+                      Líquido (R$) <SortIcon col="liquido_mediano" />
+                    </th>
+                  )}
+                  {comValor && (
+                    <th className={thSort} onClick={() => toggleSort("prob_pagar_imposto")} title="Chance de a venda passar do limite de isenção com lucro">
+                      Paga IR <SortIcon col="prob_pagar_imposto" />
+                    </th>
+                  )}
                   <th className={thSort} onClick={() => toggleSort("p5")} title="5% dos futuros ficam abaixo disso">
                     Ruim (5%) <SortIcon col="p5" />
                   </th>
@@ -998,6 +1168,19 @@ export default function SwingTrade() {
                       <td className={`${td} text-gray-400`}>{formatLargeNumber(e.volume_medio)}</td>
                       <td className={td} style={{ color: pctColor(e.retorno_1m) }}>{formatPercent(e.retorno_1m)}</td>
                       <td className={`${td} font-semibold`} style={{ color: pctColor(e.p50) }}>{formatPercent(e.p50)}</td>
+                      {comValor && (
+                        <td className={td}>
+                          <span className="font-semibold" style={{ color: pctColor(e.liquido_mediano) }}>
+                            {formatBRL(e.liquido_mediano)}
+                          </span>
+                          <div className="text-xs text-gray-500">IR {formatBRL(e.imposto_mediano)}</div>
+                        </td>
+                      )}
+                      {comValor && (
+                        <td className={td} style={{ color: chanceColor(e.prob_pagar_imposto ?? 0, 10, 50, false) }}>
+                          {formatPercent(e.prob_pagar_imposto, 0)}
+                        </td>
+                      )}
                       <td className={td} style={{ color: pctColor(e.p5) }}>{formatPercent(e.p5)}</td>
                       <td className={td} style={{ color: pctColor(e.p95) }}>{formatPercent(e.p95)}</td>
                       <td className={td} style={{ color: chanceColor(e.prob_alta, 55, 45) }}>{formatPercent(e.prob_alta)}</td>
@@ -1012,8 +1195,8 @@ export default function SwingTrade() {
                     </tr>
                     {aberto === e.ticker && (
                       <tr className="border-b border-gray-800/60">
-                        <td colSpan={13}>
-                          <Detalhe e={e} params={params} />
+                        <td colSpan={comValor ? 15 : 13}>
+                          <Detalhe e={e} params={params} largura={largura} />
                         </td>
                       </tr>
                     )}

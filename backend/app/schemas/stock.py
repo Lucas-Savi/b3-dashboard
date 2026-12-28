@@ -672,6 +672,19 @@ class SwingEntry(BaseModel):
     prob_tocar_alvo: float
     prob_tocar_stop: float
     prob_alvo_antes_stop: float
+    # Com o valor do trade informado (R$)
+    valor: float | None = None
+    lucro_mediano: float | None = None
+    imposto_mediano: float | None = None
+    imposto_medio: float | None = None
+    custos_medios: float | None = None
+    liquido_mediano: float | None = None
+    liquido_medio: float | None = None
+    liquido_p5: float | None = None
+    liquido_p95: float | None = None
+    retorno_liquido_mediano: float | None = None
+    prob_pagar_imposto: float | None = None
+    prob_lucro_liquido: float | None = None
 
 
 class SwingRankingResponse(BaseModel):
@@ -683,6 +696,12 @@ class SwingRankingResponse(BaseModel):
     semente: int
     simulacoes: int
     data_base: str | None = None
+    valor: float | None = None
+    outras_vendas: float = 0
+    custo_pct: float = 0.03
+    corretagem: float = 0
+    aliquota_ir: float
+    limite_isencao: float
     com_historico: int
     itens: list[SwingEntry]
 
@@ -733,6 +752,10 @@ class SwingPrevisao(BaseModel):
     stop: float | None = None
     prob_tocar_alvo: float | None = None
     prob_tocar_stop: float | None = None
+    valor: float | None = None
+    outras_vendas: float | None = None
+    custo_pct: float | None = None
+    corretagem: float | None = None
 
 
 class SwingAvaliarRequest(BaseModel):
@@ -755,6 +778,9 @@ class SwingLinhaAvaliada(SwingPrevisao):
     subiu: bool | None = None
     tocou_alvo: bool | None = None
     tocou_stop: bool | None = None
+    lucro_real: float | None = None
+    imposto_real: float | None = None
+    liquido_real: float | None = None
 
 
 class SwingCalibracao(BaseModel):

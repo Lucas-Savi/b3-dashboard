@@ -687,6 +687,19 @@ export interface SwingEntry {
   prob_tocar_alvo: number;
   prob_tocar_stop: number;
   prob_alvo_antes_stop: number;
+  // Com o valor do trade informado (R$)
+  valor: number | null;
+  lucro_mediano: number | null;
+  imposto_mediano: number | null;
+  imposto_medio: number | null;
+  custos_medios: number | null;
+  liquido_mediano: number | null;
+  liquido_medio: number | null;
+  liquido_p5: number | null;
+  liquido_p95: number | null;
+  retorno_liquido_mediano: number | null;
+  prob_pagar_imposto: number | null;
+  prob_lucro_liquido: number | null;
 }
 
 export interface SwingParams {
@@ -699,9 +712,19 @@ export interface SwingParams {
   data_base: string | null;
 }
 
-export interface SwingRankingResponse extends Omit<SwingParams, "data_base"> {
+/** Valor do trade e custos, para lucro, imposto e líquido em R$. */
+export interface SwingTrade {
+  valor: number | null;
+  outras_vendas: number;
+  custo_pct: number;
+  corretagem: number;
+}
+
+export interface SwingRankingResponse extends Omit<SwingParams, "data_base">, SwingTrade {
   simulacoes: number;
   data_base: string | null;
+  aliquota_ir: number;
+  limite_isencao: number;
   com_historico: number;
   itens: SwingEntry[];
 }
@@ -746,6 +769,10 @@ export interface SwingPrevisao {
   stop: number | null;
   prob_tocar_alvo: number | null;
   prob_tocar_stop: number | null;
+  valor: number | null;
+  outras_vendas: number | null;
+  custo_pct: number | null;
+  corretagem: number | null;
 }
 
 export interface SwingLinhaAvaliada extends SwingPrevisao {
@@ -763,6 +790,9 @@ export interface SwingLinhaAvaliada extends SwingPrevisao {
   subiu: boolean | null;
   tocou_alvo: boolean | null;
   tocou_stop: boolean | null;
+  lucro_real?: number | null;
+  imposto_real?: number | null;
+  liquido_real?: number | null;
 }
 
 export interface SwingResumo {

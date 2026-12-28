@@ -51,15 +51,22 @@ def ranking(
     stop: float = Query(5, gt=0, le=99, description="Stop de perda (%)"),
     semente: int = Query(0, ge=0),
     data_base: date | None = Query(None, description="Simular como se fosse esta data (teste no passado)"),
+    valor: float | None = Query(None, gt=0, le=1e9, description="R$ do trade: lucro, imposto e líquido em R$"),
+    outras_vendas: float = Query(0, ge=0, description="Outras vendas de ações no mês (R$), para a isenção de R$ 20 mil"),
+    custo_pct: float = Query(0.03, ge=0, le=5, description="Custos por ordem (% do valor): emolumentos + corretagem"),
+    corretagem: float = Query(0, ge=0, le=1000, description="Corretagem fixa por ordem (R$)"),
     db: Session = Depends(get_db),
 ):
     """Monte Carlo de curto prazo de cada ação (sozinha), para filtrar e ranquear na tela."""
     inicio = time.perf_counter()
-    itens = svc.ranking(db, horizonte, anos, vol == "recente", alvo, stop, semente, data_base)
+    trade = svc.Trade(valor, outras_vendas, custo_pct, corretagem) if valor else None
+    itens = svc.ranking(db, horizonte, anos, vol == "recente", alvo, stop, semente, data_base, trade)
     print(f"[swing-trade] {len(itens)} ações em {time.perf_counter() - inicio:.1f}s")
     return SwingRankingResponse(
         horizonte=horizonte, anos=anos, vol=vol, alvo=alvo, stop=stop, semente=semente,
         simulacoes=svc.SIMULACOES, data_base=data_base.isoformat() if data_base else None,
+        valor=valor, outras_vendas=outras_vendas, custo_pct=custo_pct, corretagem=corretagem,
+        aliquota_ir=svc.ALIQUOTA_IR * 100, limite_isencao=svc.LIMITE_ISENCAO,
         com_historico=db.query(HistoricoDiario).count(), itens=itens,
     )
 

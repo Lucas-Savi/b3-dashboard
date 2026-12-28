@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { SwingParams, SwingPrevisao } from "../types";
+import type { SwingParams, SwingPrevisao, SwingTrade } from "../types";
 
 export function useSwingStatus() {
   return useQuery({
@@ -29,10 +29,10 @@ export function useRefreshSwing() {
   });
 }
 
-export function useSwingRanking(params: SwingParams, enabled: boolean) {
+export function useSwingRanking(params: SwingParams, trade: SwingTrade, enabled: boolean) {
   return useQuery({
-    queryKey: ["swing-ranking", params],
-    queryFn: () => api.getSwingRanking(params),
+    queryKey: ["swing-ranking", params, trade],
+    queryFn: () => api.getSwingRanking(params, trade),
     enabled,
     staleTime: 5 * 60 * 1000,
     placeholderData: keepPreviousData,

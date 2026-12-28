@@ -30,6 +30,7 @@ automaticamente para cada mês dos últimos 12, simulando só com os dados até 
 
 import asyncio
 import json
+from dataclasses import astuple, dataclass
 import math
 import zlib
 from datetime import date, datetime, timedelta
@@ -61,6 +62,55 @@ LOG_MAX = math.log(2.0)  # +100% em um dia
 DIAS_VOLUME = 21
 PERCENTIS = (5, 10, 25, 50, 75, 90, 95)
 CAMINHOS_EXEMPLO = 30
+
+# Imposto de renda em ações, operação comum (swing trade) de pessoa física: 15% sobre o lucro
+# líquido (venda − compra − custos). Isento se o total de vendas de ações no mês não passar de
+# R$ 20.000 (o limite é das vendas, não do lucro; day trade e ETFs não têm isenção). O IRRF
+# "dedo-duro" (0,005% da venda) é retido pela corretora e descontado do DARF, então já está nos 15%.
+ALIQUOTA_IR = 0.15
+LIMITE_ISENCAO = 20000.0
+
+
+@dataclass(frozen=True)
+class Trade:
+    valor: float                # R$ investidos na compra
+    outras_vendas: float = 0.0  # outras vendas de ações no mesmo mês (contam para o limite de isenção)
+    custo_pct: float = 0.03     # emolumentos B3 + corretagem em % de cada ordem (compra e venda)
+    corretagem: float = 0.0     # R$ fixos por ordem
+
+
+def resultado_trade(final: np.ndarray, t: Trade) -> dict[str, np.ndarray]:
+    """Lucro, imposto e líquido em R$ de cada futuro (final = retorno total do período, em fração)."""
+    venda = t.valor * (1 + final)
+    custos = (t.valor + venda) * t.custo_pct / 100 + 2 * t.corretagem
+    lucro = venda - t.valor - custos
+    isento = venda + t.outras_vendas <= LIMITE_ISENCAO
+    imposto = np.where((lucro > 0) & ~isento, ALIQUOTA_IR * lucro, 0.0)
+    return {"lucro": lucro, "imposto": imposto, "liquido": lucro - imposto, "custos": custos}
+
+
+def resumir_trade(final: np.ndarray, t: Trade) -> dict:
+    r = resultado_trade(final, t)
+    liq = r["liquido"]
+    # Percentis do líquido direto dos futuros: a isenção faz o líquido não acompanhar o retorno
+    # em linha reta (passar do limite de vendas pode render menos que ficar logo abaixo)
+    p5, p50, p95 = np.percentile(liq, [5, 50, 95])
+    i50 = int(np.argsort(liq)[len(liq) // 2])
+    return {
+        "valor": t.valor,
+        "lucro_mediano": round(float(np.median(r["lucro"])), 2),
+        "imposto_mediano": round(float(r["imposto"][i50]), 2),
+        "imposto_medio": round(float(r["imposto"].mean()), 2),
+        "custos_medios": round(float(r["custos"].mean()), 2),
+        "liquido_mediano": round(float(p50), 2),
+        "liquido_medio": round(float(liq.mean()), 2),
+        "liquido_p5": round(float(p5), 2),
+        "liquido_p95": round(float(p95), 2),
+        "retorno_liquido_mediano": round(float(p50) / t.valor * 100, 2),
+        "prob_pagar_imposto": _pct((r["imposto"] > 0).mean()),
+        "prob_lucro_liquido": _pct((liq > 0).mean()),
+    }
+
 
 _status: dict = {"running": False, "started_at": None, "finished_at": None, "processed": 0, "total": 0, "errors": 0}
 _memo: dict = {"chave": None, "series": None}
@@ -213,7 +263,7 @@ def _pct(v: float) -> float:
     return round(float(v) * 100, 2)
 
 
-def resumir(acum: np.ndarray, alvo: float, stop: float) -> dict:
+def resumir(acum: np.ndarray, alvo: float, stop: float, trade: Trade | None = None) -> dict:
     final = np.expm1(acum[:, -1])
     q = np.percentile(final, PERCENTIS)
     la, ls = math.log1p(alvo / 100), math.log1p(-stop / 100)
@@ -231,6 +281,7 @@ def resumir(acum: np.ndarray, alvo: float, stop: float) -> dict:
         "prob_tocar_alvo": _pct(toca_a.any(axis=1).mean()),
         "prob_tocar_stop": _pct(toca_s.any(axis=1).mean()),
         "prob_alvo_antes_stop": _pct((ta < ts).mean()),
+        **(resumir_trade(final, trade) if trade else {}),
     }
 
 
@@ -249,7 +300,7 @@ def data_alvo(base: pd.Timestamp, horizonte: int) -> str:
 
 def simular_acao(
     df: pd.DataFrame, horizonte: int, anos: float, vol_recente: bool, alvo: float, stop: float,
-    semente: int, ticker: str, simulacoes: int = SIMULACOES,
+    semente: int, ticker: str, simulacoes: int = SIMULACOES, trade: Trade | None = None,
 ) -> dict | None:
     df = df.iloc[-int(anos * 252) - 1 :]
     fech = df["fechamento"].to_numpy(float)
@@ -276,16 +327,17 @@ def simular_acao(
         "retorno_3m": ret(63),
         "vol_anual_historica": _pct(sig_hist * math.sqrt(252)),
         "vol_anual_recente": _pct(sig_agora * math.sqrt(252)),
-        **resumir(acum, alvo, stop),
+        **resumir(acum, alvo, stop, trade),
     }
 
 
 def ranking(
     db: Session, horizonte: int = 21, anos: float = 2, vol_recente: bool = True, alvo: float = 5,
-    stop: float = 5, semente: int = 0, data_base: date | None = None,
+    stop: float = 5, semente: int = 0, data_base: date | None = None, trade: Trade | None = None,
 ) -> list[dict]:
     series = carregar(db)
-    chave = (versao(db), horizonte, anos, vol_recente, alvo, stop, semente, data_base)
+    chave = (versao(db), horizonte, anos, vol_recente, alvo, stop, semente, data_base,
+             astuple(trade) if trade else None)
     if chave in _cache:
         return _cache[chave]
     telas = {e.ticker: e for e in db.query(ScreenerEntry).all()}
@@ -298,7 +350,7 @@ def ranking(
         # Ação sem negócio nas últimas duas semanas antes da data base (deslistada ou suspensa)
         if df.empty or referencia - df.index[-1].date() > timedelta(days=14):
             continue
-        res = simular_acao(df, horizonte, anos, vol_recente, alvo, stop, semente, ticker)
+        res = simular_acao(df, horizonte, anos, vol_recente, alvo, stop, semente, ticker, trade=trade)
         if res is None:
             continue
         e = telas.get(ticker)
@@ -398,6 +450,16 @@ def realizado(df: pd.DataFrame, data_base: str, horizonte: int) -> dict | None:
     }
 
 
+def _trade_real(p: dict, retorno_pct: float) -> dict:
+    """Lucro, imposto e líquido em R$ que o trade do CSV teria dado (cada ação sozinha)."""
+    if not p.get("valor"):
+        return {}
+    t = Trade(p["valor"], p.get("outras_vendas") or 0.0,
+              p["custo_pct"] if p.get("custo_pct") is not None else Trade.custo_pct, p.get("corretagem") or 0.0)
+    r = resultado_trade(np.array([retorno_pct / 100]), t)
+    return {k + "_real": round(float(v[0]), 2) for k, v in r.items() if k != "custos"}
+
+
 def avaliar_linhas(previsoes: list[dict], series: dict[str, pd.DataFrame]) -> list[dict]:
     linhas = []
     for p in previsoes:
@@ -424,6 +486,7 @@ def avaliar_linhas(previsoes: list[dict], series: dict[str, pd.DataFrame]) -> li
             "subiu": r["retorno"] > 0,
             "tocou_alvo": None if alvo is None else r["maximo"] >= alvo,
             "tocou_stop": None if stop is None else r["minimo"] <= -stop,
+            **_trade_real(p, r["retorno"]),
         })
     return linhas
 
