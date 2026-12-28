@@ -50,6 +50,7 @@ export default function Layout() {
             <Link to="/governos" className="hover:text-white transition-colors">Governos</Link>
             <Link to="/carteira" className="hover:text-white transition-colors">Carteira</Link>
             <Link to="/monte-carlo" className="hover:text-white transition-colors">Monte Carlo</Link>
+            <Link to="/swing-trade" className="hover:text-white transition-colors">Swing Trade</Link>
           </nav>
         </div>
       </header>

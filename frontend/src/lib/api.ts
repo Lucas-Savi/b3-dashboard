@@ -30,6 +30,13 @@ import type {
   ScreenerEntry,
   ScreenerFilters,
   ScreenerStatus,
+  SwingAvaliacao,
+  SwingDetalhe,
+  SwingParams,
+  SwingPrevisao,
+  SwingRankingResponse,
+  SwingStatus,
+  SwingTeste,
 } from "../types";
 
 const BASE = "/api";
@@ -148,12 +155,28 @@ export const api = {
     return get<CarteiraResponse>(`/carteira/montar?${params.toString()}`);
   },
 
+  getSwingStatus: () => get<SwingStatus>("/swing-trade/status"),
+  refreshSwing: () => post<{ message: string }>("/swing-trade/refresh", {}),
+  getSwingRanking: (p: SwingParams) => get<SwingRankingResponse>(`/swing-trade/ranking?${paramsSwing(p)}`),
+  getSwingDetalhe: (ticker: string, p: SwingParams) =>
+    get<SwingDetalhe>(`/swing-trade/acao/${encodeURIComponent(ticker)}?${paramsSwing(p)}`),
+  avaliarSwing: (previsoes: SwingPrevisao[], top: number) =>
+    post<SwingAvaliacao>("/swing-trade/avaliar", { previsoes, top }),
+  getSwingTeste: (p: SwingParams & { volume_minimo: number; top: number }) => {
+    const { data_base: _base, semente: _semente, ...resto } = p;
+    return get<SwingTeste>(`/swing-trade/teste-passado?${paramsCorrelacao(resto)}`);
+  },
+
   // lados: só os mandatos com classificação trocada, ex.: { temer: "fora" }
   getGovernos: (medida: MedidaGoverno, lados: Record<string, LadoGoverno>) => {
     const trocas = Object.entries(lados).map(([id, lado]) => `${id}:${lado}`).join(",");
     return get<GovernosResponse>(`/governos/?${paramsCorrelacao({ medida, lados: trocas || null })}`);
   },
 };
+
+function paramsSwing(p: SwingParams): string {
+  return paramsCorrelacao({ ...p });
+}
 
 function paramsCorrelacao(valores: Record<string, string | number | null>): string {
   const params = new URLSearchParams();

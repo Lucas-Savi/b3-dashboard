@@ -624,3 +624,200 @@ class OtimizacaoAportesResponse(BaseModel):
     prob_abaixo_atual: float | None = None
     prob_abaixo_sugerida: float | None = None
     simulacoes: int | None = None
+
+
+# ── Aba "Swing trade" (Monte Carlo de 1 mês) ───────────────────────────────
+
+
+class SwingStatusResponse(BaseModel):
+    running: bool
+    started_at: str | None = None
+    finished_at: str | None = None
+    processed: int = 0
+    total: int = 0
+    errors: int = 0
+    cached_count: int = 0
+    ultima_data: str | None = None
+    last_updated: str | None = None
+
+
+class SwingEntry(BaseModel):
+    ticker: str
+    company_name: str | None = None
+    setor: str | None = None
+    pl: float | None = None
+    dy_esperado: float | None = None
+    aprovado_graham: bool = False
+    data_base: str
+    data_alvo: str
+    preco_base: float
+    dias_historico: int
+    volume_medio: float
+    retorno_1m: float | None = None
+    retorno_3m: float | None = None
+    vol_anual_historica: float
+    vol_anual_recente: float
+    p5: float
+    p10: float
+    p25: float
+    p50: float
+    p75: float
+    p90: float
+    p95: float
+    media: float
+    desvio: float
+    prob_alta: float
+    prob_acima_alvo: float
+    prob_abaixo_stop: float
+    prob_tocar_alvo: float
+    prob_tocar_stop: float
+    prob_alvo_antes_stop: float
+
+
+class SwingRankingResponse(BaseModel):
+    horizonte: int
+    anos: float
+    vol: Literal["recente", "historica"]
+    alvo: float
+    stop: float
+    semente: int
+    simulacoes: int
+    data_base: str | None = None
+    com_historico: int
+    itens: list[SwingEntry]
+
+
+class SwingPontoPreco(BaseModel):
+    data: str
+    preco: float
+
+
+class SwingPontoFuturo(BaseModel):
+    dia: int
+    data: str
+    p5: float
+    p10: float
+    p25: float
+    p50: float
+    p75: float
+    p90: float
+    p95: float
+
+
+class SwingDetalheResponse(BaseModel):
+    ticker: str
+    preco_base: float
+    passado: list[SwingPontoPreco]
+    futuro: list[SwingPontoFuturo]
+    caminhos: list[list[float]]
+    realizado: list[SwingPontoPreco]
+
+
+class SwingPrevisao(BaseModel):
+    """Uma linha do CSV baixado na aba (retornos em %)."""
+
+    ticker: str
+    data_base: str
+    horizonte: int = Field(ge=1, le=260)
+    posicao: int | None = None
+    preco_base: float | None = None
+    p5: float
+    p10: float | None = None
+    p25: float
+    p50: float
+    p75: float
+    p90: float | None = None
+    p95: float
+    prob_alta: float
+    alvo: float | None = None
+    stop: float | None = None
+    prob_tocar_alvo: float | None = None
+    prob_tocar_stop: float | None = None
+
+
+class SwingAvaliarRequest(BaseModel):
+    previsoes: list[SwingPrevisao] = Field(min_length=1, max_length=3000)
+    top: int = Field(20, ge=1, le=200)
+
+
+class SwingLinhaAvaliada(SwingPrevisao):
+    sem_dado: bool
+    retorno_real: float | None = None
+    maximo_real: float | None = None
+    minimo_real: float | None = None
+    dias: int | None = None
+    completo: bool | None = None
+    data_fim: str | None = None
+    percentil_real: float | None = None
+    faixa: str | None = None
+    dentro_90: bool | None = None
+    dentro_50: bool | None = None
+    subiu: bool | None = None
+    tocou_alvo: bool | None = None
+    tocou_stop: bool | None = None
+
+
+class SwingCalibracao(BaseModel):
+    faixa: str
+    n: int
+    prob_media: float | None = None
+    subiram: float
+
+
+class SwingFaixa(BaseModel):
+    faixa: str
+    esperado: float
+    observado: float
+
+
+class SwingResumo(BaseModel):
+    n: int
+    completas: int = 0
+    sem_dado: int = 0
+    dentro_90: float | None = None
+    dentro_50: float | None = None
+    acima_mediana: float | None = None
+    acerto_direcao: float | None = None
+    prob_alta_media: float | None = None
+    subiram: float | None = None
+    brier: float | None = None
+    brier_moeda: float | None = None
+    brier_taxa_real: float | None = None
+    prob_tocar_alvo_media: float | None = None
+    tocaram_alvo: float | None = None
+    retorno_medio: float | None = None
+    retorno_previsto_medio: float | None = None
+    top: int | None = None
+    retorno_top: float | None = None
+    retorno_ibov: float | None = None
+    correlacao_ranking: float | None = None
+    meses_top_ganhou_media: int | None = None
+    calibracao: list[SwingCalibracao] = []
+    faixas: list[SwingFaixa] = []
+
+
+class SwingAvaliacaoResponse(BaseModel):
+    data_base: str
+    horizonte: int
+    fonte: str
+    resumo: SwingResumo
+    linhas: list[SwingLinhaAvaliada]
+
+
+class SwingPeriodoTeste(BaseModel):
+    data_base: str
+    n: int
+    dentro_90: float | None = None
+    dentro_50: float | None = None
+    acerto_direcao: float | None = None
+    prob_alta_media: float | None = None
+    subiram: float | None = None
+    retorno_medio: float | None = None
+    retorno_top: float | None = None
+    retorno_ibov: float | None = None
+    correlacao_ranking: float | None = None
+
+
+class SwingTesteResponse(BaseModel):
+    periodos: list[SwingPeriodoTeste]
+    geral: SwingResumo
