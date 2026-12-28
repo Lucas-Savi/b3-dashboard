@@ -37,6 +37,7 @@ import type {
   SwingRankingResponse,
   SwingStatus,
   SwingTeste,
+  SwingTrade,
 } from "../types";
 
 const BASE = "/api";
@@ -157,7 +158,8 @@ export const api = {
 
   getSwingStatus: () => get<SwingStatus>("/swing-trade/status"),
   refreshSwing: () => post<{ message: string }>("/swing-trade/refresh", {}),
-  getSwingRanking: (p: SwingParams) => get<SwingRankingResponse>(`/swing-trade/ranking?${paramsSwing(p)}`),
+  getSwingRanking: (p: SwingParams, t: SwingTrade) =>
+    get<SwingRankingResponse>(`/swing-trade/ranking?${paramsCorrelacao({ ...p, ...t })}`),
   getSwingDetalhe: (ticker: string, p: SwingParams) =>
     get<SwingDetalhe>(`/swing-trade/acao/${encodeURIComponent(ticker)}?${paramsSwing(p)}`),
   avaliarSwing: (previsoes: SwingPrevisao[], top: number) =>

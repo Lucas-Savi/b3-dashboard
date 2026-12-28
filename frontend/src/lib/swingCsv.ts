@@ -19,9 +19,12 @@ interface Extra {
   alvo: number;
   stop: number;
   metodo: string;
+  outras_vendas: number;
+  custo_pct: number;
+  corretagem: number;
 }
 
-const preco = (base: number, pct: number) => base * (1 + pct / 100);
+const preco = (base: number, pct: number) => Math.round(base * (1 + pct / 100) * 100) / 100;
 
 const COLUNAS: Coluna[] = [
   { titulo: "Posição", chave: "posicao", valor: (_, i) => i + 1 },
@@ -52,6 +55,16 @@ const COLUNAS: Coluna[] = [
   { titulo: "Preço P95", valor: (e) => preco(e.preco_base, e.p95) },
   { titulo: "Preço do alvo", valor: (e, _, x) => preco(e.preco_base, x.alvo) },
   { titulo: "Preço do stop", valor: (e, _, x) => preco(e.preco_base, -x.stop) },
+  { titulo: "Valor do trade R$", chave: "valor", valor: (e) => e.valor },
+  { titulo: "Outras vendas no mês R$", chave: "outras_vendas", valor: (e, _, x) => (e.valor ? x.outras_vendas : null) },
+  { titulo: "Custos por ordem %", chave: "custo_pct", valor: (e, _, x) => (e.valor ? x.custo_pct : null) },
+  { titulo: "Corretagem por ordem R$", chave: "corretagem", valor: (e, _, x) => (e.valor ? x.corretagem : null) },
+  { titulo: "Lucro mediano R$", valor: (e) => e.lucro_mediano },
+  { titulo: "Imposto mediano R$", valor: (e) => e.imposto_mediano },
+  { titulo: "Líquido mediano R$", valor: (e) => e.liquido_mediano },
+  { titulo: "Líquido P5 R$", valor: (e) => e.liquido_p5 },
+  { titulo: "Líquido P95 R$", valor: (e) => e.liquido_p95 },
+  { titulo: "Chance de pagar IR %", valor: (e) => e.prob_pagar_imposto },
   { titulo: "Volume médio R$/dia", valor: (e) => Math.round(e.volume_medio) },
   { titulo: "Retorno último mês %", valor: (e) => e.retorno_1m },
   { titulo: "Volatilidade recente a.a. %", valor: (e) => e.vol_anual_recente },
@@ -60,7 +73,7 @@ const COLUNAS: Coluna[] = [
 
 function celula(v: string | number | null): string {
   if (v === null || v === undefined) return "";
-  if (typeof v === "number") return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ",");
+  if (typeof v === "number") return String(Math.round(v * 10000) / 10000).replace(".", ",");
   return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
@@ -147,7 +160,8 @@ export function lerCsvSwing(texto: string): SwingPrevisao[] {
     const celulas = dividir(linha, sep);
     const p: Record<string, string | number | null> = {
       posicao: null, preco_base: null, p10: null, p90: null, alvo: null, stop: null,
-      prob_tocar_alvo: null, prob_tocar_stop: null,
+      prob_tocar_alvo: null, prob_tocar_stop: null, valor: null, outras_vendas: null, custo_pct: null,
+      corretagem: null,
     };
     chaves.forEach((c, i) => {
       if (!c) return;
