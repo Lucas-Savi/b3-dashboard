@@ -625,3 +625,20 @@ export interface MonteCarloRankingParams {
   inflacao: number | null;
   semente: number;
 }
+
+export interface DistribuicaoAporte {
+  ticker: string;
+  pct_atual: number;
+  pct_sugerido: number;
+}
+
+export interface OtimizacaoAportesResponse {
+  distribuicao: DistribuicaoAporte[];
+  nao_encontrados: string[];
+  teto: number | null;
+  mediana_atual_real: number | null;
+  mediana_sugerida_real: number | null;
+  prob_abaixo_atual: number | null;
+  prob_abaixo_sugerida: number | null;
+  simulacoes: number | null;
+}

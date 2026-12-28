@@ -43,6 +43,124 @@ def _matriz(series: list[dict[int, dict]]) -> tuple[np.ndarray, np.ndarray]:
     return tot, div
 
 
+TETO_POR_ACAO = 0.40  # na distribuição sugerida, nenhuma ação recebe mais que isto do aporte
+PASSO = 0.05
+
+
+def _rodar(ret_anual: np.ndarray, v0: np.ndarray, w: np.ndarray, aporte: np.ndarray,
+           horizonte: int) -> np.ndarray:
+    """Mês a mês, sem rebalancear. Devolve os valores no fim de cada ano (sims, horizonte + 1, n)."""
+    sims, _, n = ret_anual.shape
+    mensal = (1 + np.maximum(ret_anual, -0.999)) ** (1 / 12)
+    valores = np.empty((sims, horizonte + 1, n))
+    atual = np.broadcast_to(v0, (sims, n)).copy()
+    valores[:, 0] = atual
+    for m in range(horizonte * 12):
+        atual = atual * mensal[:, m // 12] + aporte[m] * w
+        if (m + 1) % 12 == 0:
+            valores[:, (m + 1) // 12] = atual
+    return valores
+
+
+def otimizar_pesos(
+    series: list[dict[int, dict]],
+    valores_iniciais: list[float],
+    pesos_atuais: list[float],
+    aporte_mensal: float,
+    horizonte: int,
+    inflacao_futura: list[float],
+    inflacao_reserva: float,
+    corrigir_aporte: bool = True,
+    semente: int = 0,
+    teto: float = TETO_POR_ACAO,
+) -> dict | None:
+    """
+    Distribuição do aporte que maximiza o patrimônio final MEDIANO do Monte Carlo (o resultado do
+    meio dos futuros sorteados). A mediana, e não a média, para não premiar ações que só rendem
+    muito em poucos futuros: a oscilação de uma ação puxa a mediana para baixo.
+
+    Sem rebalanceamento, o valor final de cada ação é linear no seu % do aporte:
+    final = A (o que já está investido) + % × B (o que 100% do aporte daria). Então basta simular
+    uma vez e testar as distribuições com contas de matriz. Busca gulosa em passos de 5%: cada
+    passo dá mais 5% à ação que mais aumenta a mediana, até 100%, respeitando o teto por ação.
+    """
+    n = len(series)
+    if n == 0 or horizonte < 1:
+        return None
+    tot, _ = _matriz(series)
+    if len(tot) < 3:
+        return None
+    teto = max(teto, 1 / n)
+    v0 = np.array(valores_iniciais, dtype=float)
+    meses = horizonte * 12
+    inflacao = np.array(
+        [(inflacao_futura[k] / 100 if k < len(inflacao_futura) else inflacao_reserva) for k in range(horizonte)]
+    )
+    if corrigir_aporte:
+        aporte = aporte_mensal * np.repeat(np.concatenate([[1.0], np.cumprod(1 + inflacao)[:-1]]), 12)
+    else:
+        aporte = np.full(meses, aporte_mensal)
+    investido = v0.sum() + aporte.sum()
+
+    rng = np.random.default_rng(semente)
+    retornos, _ = caminhos(rng, tot, SIMULACOES, horizonte)
+    A = _rodar(retornos, v0, np.zeros(n), aporte, horizonte)[:, -1].sum(axis=1)
+    B = _rodar(retornos, np.zeros(n), np.ones(n), aporte, horizonte)[:, -1]
+
+    def medir(pesos: np.ndarray) -> tuple[float, float]:
+        final = A + B @ pesos
+        return float(np.median(final)), float((final < investido).mean() * 100)
+
+    passos = round(1 / PASSO)
+    limite = int(round(teto / PASSO + 1e-9))
+    unidades = np.zeros(n, dtype=int)
+    for _ in range(passos):
+        melhor, melhor_j = -np.inf, -1
+        for j in range(n):
+            if unidades[j] >= limite:
+                continue
+            teste = unidades.copy()
+            teste[j] += 1
+            med = float(np.median(A + B @ (teste * PASSO)))
+            if med > melhor:
+                melhor, melhor_j = med, j
+        if melhor_j < 0:
+            break
+        unidades[melhor_j] += 1
+    # Ajuste fino: passa 5% de uma ação para outra enquanto a mediana subir
+    def mediana(u: np.ndarray) -> float:
+        return float(np.median(A + B @ (u * PASSO)))
+
+    atual_med = mediana(unidades)
+    for _ in range(4 * passos):
+        melhorou = False
+        for i in range(n):
+            for j in range(n):
+                if i == j or unidades[i] == 0 or unidades[j] >= limite:
+                    continue
+                teste = unidades.copy()
+                teste[i] -= 1
+                teste[j] += 1
+                med = mediana(teste)
+                if med > atual_med + 1e-6:
+                    unidades, atual_med, melhorou = teste, med, True
+        if not melhorou:
+            break
+    sugeridos = unidades * PASSO
+    defl = float(np.prod(1 + inflacao))
+    med_atual, abaixo_atual = medir(np.array(pesos_atuais, dtype=float))
+    med_sug, abaixo_sug = medir(sugeridos)
+    return {
+        "pcts": [round(float(x) * 100, 2) for x in sugeridos],
+        "teto": round(teto * 100, 2),
+        "mediana_atual_real": round(med_atual / defl, 2),
+        "mediana_sugerida_real": round(med_sug / defl, 2),
+        "prob_abaixo_atual": round(abaixo_atual, 2),
+        "prob_abaixo_sugerida": round(abaixo_sug, 2),
+        "simulacoes": SIMULACOES,
+    }
+
+
 def simular_aportes(
     series: list[dict[int, dict]],
     valores_iniciais: list[float],
@@ -85,18 +203,9 @@ def simular_aportes(
     aportado = np.cumsum(aporte)
     aportado_real = np.cumsum(aporte / deflator)
 
-    def rodar(ret_anual: np.ndarray) -> np.ndarray:
+    def rodar(ret_anual: np.ndarray, inicial: np.ndarray = v0, pesos: np.ndarray = w) -> np.ndarray:
         """ret_anual: (sims, horizonte, n) → valores no fim de cada ano (sims, horizonte + 1, n)."""
-        sims = ret_anual.shape[0]
-        mensal = (1 + np.maximum(ret_anual, -0.999)) ** (1 / 12)
-        valores = np.empty((sims, horizonte + 1, n))
-        atual = np.broadcast_to(v0, (sims, n)).copy()
-        valores[:, 0] = atual
-        for m in range(meses):
-            atual = atual * mensal[:, m // 12] + aporte[m] * w
-            if (m + 1) % 12 == 0:
-                valores[:, (m + 1) // 12] = atual
-        return valores
+        return _rodar(ret_anual, inicial, pesos, aporte, horizonte)
 
     # ---------------- Cenário base: CAGR de cada ação
     cagr = np.exp(np.mean(np.log1p(np.maximum(tot, -0.999)), axis=0)) - 1
