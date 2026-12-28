@@ -49,6 +49,7 @@ export default function Layout() {
             <Link to="/correlacao" className="hover:text-white transition-colors">Setores</Link>
             <Link to="/governos" className="hover:text-white transition-colors">Governos</Link>
             <Link to="/carteira" className="hover:text-white transition-colors">Carteira</Link>
+            <Link to="/monte-carlo" className="hover:text-white transition-colors">Monte Carlo</Link>
           </nav>
         </div>
       </header>

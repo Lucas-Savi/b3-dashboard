@@ -6,6 +6,7 @@ import SetoresGovernos from "./pages/SetoresGovernos";
 import DividendRanking from "./pages/DividendRanking";
 import Home from "./pages/Home";
 import InvestidorInteligente from "./pages/InvestidorInteligente";
+import MonteCarloRanking from "./pages/MonteCarloRanking";
 import RetornoReal from "./pages/RetornoReal";
 import Screener from "./pages/Screener";
 import Stock from "./pages/Stock";
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/correlacao" element={<CorrelacaoSetores />} />
         <Route path="/governos" element={<SetoresGovernos />} />
         <Route path="/carteira" element={<CarteiraRecomendada />} />
+        <Route path="/monte-carlo" element={<MonteCarloRanking />} />
       </Route>
     </Routes>
   );
