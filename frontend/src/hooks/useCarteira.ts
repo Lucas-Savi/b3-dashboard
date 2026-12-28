@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { AportesRequest, CarteiraItem, MontarCarteiraFilters } from "../types";
+import type { AportesRequest, CarteiraItem, MontarCarteiraFilters, MonteCarloRankingParams } from "../types";
 
 export function useAnalisarCarteira(
   itens: CarteiraItem[],
@@ -35,5 +35,14 @@ export function useAportes(req: AportesRequest) {
     enabled: req.itens.length > 0 && req.aporte_mensal > 0,
     placeholderData: keepPreviousData,
     staleTime: 0,
+  });
+}
+
+export function useMonteCarloRanking(params: MonteCarloRankingParams) {
+  return useQuery({
+    queryKey: ["monte-carlo-ranking", params],
+    queryFn: () => api.getMonteCarloRanking(params),
+    staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }

@@ -564,3 +564,46 @@ class AportesResponse(BaseModel):
     renda_mensal_final_real: dict[str, float] | None = None
     inflacao_esperada_anual: float | None = None
     fonte_inflacao_esperada: str | None = None
+
+
+# ── Aba "Monte Carlo" (ranking de todas as ações) ──────────────────────────
+class MonteCarloRankingEntry(BaseModel):
+    ticker: str
+    company_name: str | None = None
+    setor: str | None = None
+    price: float | None = None
+    pl: float | None = None
+    aprovado_graham: bool = False
+    dy_esperado: float | None = None
+    recorrencia: float | None = None
+    previsibilidade: float | None = None
+    anos: int
+    ano_inicio: int
+    ano_fim: int
+    retorno_historico_anual: float
+    real_historico_anual: float | None = None
+    volatilidade: float
+    pior_ano: float
+    mediana_real_anual: float
+    p5_real_anual: float
+    p25_real_anual: float
+    p75_real_anual: float
+    p95_real_anual: float
+    mediana_final_real: float
+    prob_ganhar_inflacao: float
+    prob_perda_nominal: float
+    prob_dobrar_real: float
+    prob_queda_30: float
+    queda_maxima_mediana: float
+
+
+class MonteCarloRankingResponse(BaseModel):
+    anos: int
+    horizonte: int
+    simulacoes: int
+    semente: int
+    ultimo_ano: int
+    inflacao_esperada_anual: float
+    fonte_inflacao_esperada: str
+    com_historico: int
+    itens: list[MonteCarloRankingEntry]

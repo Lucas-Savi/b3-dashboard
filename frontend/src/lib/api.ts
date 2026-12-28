@@ -4,6 +4,8 @@ import type {
   CarteiraItem,
   CarteiraResponse,
   MontarCarteiraFilters,
+  MonteCarloRankingParams,
+  MonteCarloRankingResponse,
   ComposicaoSetor,
   CorrelacaoResponse,
   CorrelacaoStatus,
@@ -127,6 +129,12 @@ export const api = {
     inflacao: number | null,
     semente: number,
   ) => post<CarteiraResponse>("/carteira/analisar", { itens, anos, valor, horizonte, inflacao, semente }),
+
+  getMonteCarloRanking: (p: MonteCarloRankingParams) => {
+    const params = new URLSearchParams({ anos: String(p.anos), horizonte: String(p.horizonte), semente: String(p.semente) });
+    if (p.inflacao !== null) params.set("inflacao", String(p.inflacao));
+    return get<MonteCarloRankingResponse>(`/monte-carlo/ranking?${params.toString()}`);
+  },
 
   simularAportes: (req: AportesRequest) => post<AportesResponse>("/carteira/aportes", req),
 

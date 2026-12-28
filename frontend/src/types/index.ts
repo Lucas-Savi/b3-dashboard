@@ -575,3 +575,53 @@ export interface AportesRequest {
   inflacao: number | null;
   semente: number;
 }
+
+// ── Aba "Monte Carlo" (ranking de todas as ações) ──────────────────────────
+export interface MonteCarloRankingEntry {
+  ticker: string;
+  company_name: string | null;
+  setor: string | null;
+  price: number | null;
+  pl: number | null;
+  aprovado_graham: boolean;
+  dy_esperado: number | null;
+  recorrencia: number | null;
+  previsibilidade: number | null;
+  anos: number;
+  ano_inicio: number;
+  ano_fim: number;
+  retorno_historico_anual: number;
+  real_historico_anual: number | null;
+  volatilidade: number;
+  pior_ano: number;
+  mediana_real_anual: number;
+  p5_real_anual: number;
+  p25_real_anual: number;
+  p75_real_anual: number;
+  p95_real_anual: number;
+  mediana_final_real: number;
+  prob_ganhar_inflacao: number;
+  prob_perda_nominal: number;
+  prob_dobrar_real: number;
+  prob_queda_30: number;
+  queda_maxima_mediana: number;
+}
+
+export interface MonteCarloRankingResponse {
+  anos: number;
+  horizonte: number;
+  simulacoes: number;
+  semente: number;
+  ultimo_ano: number;
+  inflacao_esperada_anual: number;
+  fonte_inflacao_esperada: string;
+  com_historico: number;
+  itens: MonteCarloRankingEntry[];
+}
+
+export interface MonteCarloRankingParams {
+  anos: number;
+  horizonte: number;
+  inflacao: number | null;
+  semente: number;
+}
