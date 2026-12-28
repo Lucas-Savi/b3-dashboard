@@ -607,3 +607,20 @@ class MonteCarloRankingResponse(BaseModel):
     fonte_inflacao_esperada: str
     com_historico: int
     itens: list[MonteCarloRankingEntry]
+
+
+class DistribuicaoAporte(BaseModel):
+    ticker: str
+    pct_atual: float
+    pct_sugerido: float
+
+
+class OtimizacaoAportesResponse(BaseModel):
+    distribuicao: list[DistribuicaoAporte] = []
+    nao_encontrados: list[str] = []
+    teto: float | None = Field(None, description="Máximo do aporte por ação, em %")
+    mediana_atual_real: float | None = Field(None, description="Patrimônio final mediano (reais de hoje) com os % atuais")
+    mediana_sugerida_real: float | None = None
+    prob_abaixo_atual: float | None = None
+    prob_abaixo_sugerida: float | None = None
+    simulacoes: int | None = None

@@ -1,4 +1,4 @@
-import { Briefcase, Info, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Briefcase, Info, Loader2, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -17,7 +17,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useAnalisarCarteira, useAportes, useMontarCarteira } from "../hooks/useCarteira";
+import { useAnalisarCarteira, useAportes, useMontarCarteira, useOtimizarAportes } from "../hooks/useCarteira";
 import { useRefreshScreener, useScreener, useScreenerStatus } from "../hooks/useScreener";
 import { formatBRL, formatNumber, formatPercent } from "../lib/formatters";
 import type { CarteiraItem, CarteiraResponse, EstrategiaCarteira, MontarCarteiraFilters, TestePassado } from "../types";
@@ -1169,6 +1169,15 @@ function AportesMensais({
     [itens, aporte, anos, horizonte, inflacao, semente],
   );
   const { data, isFetching, error } = useAportes(req);
+  const otimizar = useOtimizarAportes();
+  const sugestao = otimizar.data;
+  const aplicarMelhor = () =>
+    otimizar.mutate(req, {
+      onSuccess: (r) => {
+        const pcts = new Map(r.distribuicao.map((d) => [d.ticker, d.pct_sugerido]));
+        setItens((prev) => prev.map((i) => (pcts.has(i.ticker) ? { ...i, pctAporte: pcts.get(i.ticker) ?? 0 } : i)));
+      },
+    });
   const somaPct = itens.reduce((s, i) => s + (i.pctAporte ?? 0), 0);
   const pctEfetivo = new Map((data?.acoes ?? []).map((a) => [a.ticker, a.pct_aporte]));
 
@@ -1273,6 +1282,33 @@ function AportesMensais({
             Em branco = divide igualmente o que falta para 100% (o valor cinza é o que será usado). Acima de 100%, tudo
             é reescalado. O que você já tem em cada ação vem de "Escolher ações".
           </p>
+          <button
+            onClick={aplicarMelhor}
+            disabled={otimizar.isPending}
+            className="w-full flex items-center justify-center gap-1.5 text-sm bg-green-600 hover:bg-green-500 disabled:opacity-60 text-white rounded-lg py-2 transition-colors"
+          >
+            {otimizar.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            Melhor distribuição
+          </button>
+          {otimizar.error && <p className="text-xs text-red-400">{(otimizar.error as Error).message}</p>}
+          {sugestao && sugestao.mediana_sugerida_real != null && sugestao.mediana_atual_real != null && (
+            <div className="bg-gray-950/60 rounded-lg p-2.5 text-xs text-gray-400 space-y-1">
+              <p>
+                Resultado do meio dos {formatNumber(sugestao.simulacoes ?? 0, 0)} futuros, em reais de hoje:{" "}
+                <span className="text-gray-300">{formatBRL(sugestao.mediana_atual_real)}</span> com a divisão anterior →{" "}
+                <span className="text-green-400 font-semibold">{formatBRL(sugestao.mediana_sugerida_real)}</span>.
+              </p>
+              <p>
+                Terminar abaixo do investido: {formatPercent(sugestao.prob_abaixo_atual ?? 0, 1)} →{" "}
+                {formatPercent(sugestao.prob_abaixo_sugerida ?? 0, 1)}.
+              </p>
+              <p className="text-gray-600">
+                Busca o % de cada ação que deixa o maior patrimônio no futuro do meio do Monte Carlo, com no máximo{" "}
+                {formatNumber(sugestao.teto ?? 40, 0)}% do aporte numa ação só, para não pôr tudo numa ação. Usa o
+                período, o horizonte e a inflação escolhidos; é o passado, não uma garantia.
+              </p>
+            </div>
+          )}
           <button
             onClick={() => setItens((prev) => prev.map((i) => ({ ...i, pctAporte: null })))}
             className="w-full text-xs text-gray-500 hover:text-gray-300 transition-colors py-1"

@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { AportesRequest, CarteiraItem, MontarCarteiraFilters, MonteCarloRankingParams } from "../types";
 
@@ -36,6 +36,11 @@ export function useAportes(req: AportesRequest) {
     placeholderData: keepPreviousData,
     staleTime: 0,
   });
+}
+
+/** Melhor distribuição do aporte entre as ações (sob demanda, pelo botão). */
+export function useOtimizarAportes() {
+  return useMutation({ mutationFn: (req: AportesRequest) => api.otimizarAportes(req) });
 }
 
 export function useMonteCarloRanking(params: MonteCarloRankingParams) {

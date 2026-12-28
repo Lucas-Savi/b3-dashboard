@@ -506,8 +506,11 @@ def simular_aportes(
     corrigir_aporte: bool = True,
     semente: int = 0,
     ultimo_ano: int | None = None,
+    otimizar: bool = False,
 ) -> dict:
     """
+    otimizar: em vez de simular, devolve a distribuição do aporte que maximiza o patrimônio final
+    mediano (`aportes.otimizar_pesos`), comparada com a distribuição informada.
     itens: [(ticker, valor já investido em R$, % do aporte)]. % vazio = divide igualmente o que
     falta para 100%; se passar de 100%, tudo é reescalado.
     """
@@ -543,6 +546,19 @@ def simular_aportes(
         math.prod(1 + ipca[a] / 100 for a in anos_ipca) ** (1 / len(anos_ipca)) - 1 if anos_ipca else 0.04
     )
     futura = (inflacao_futura or [])[:horizonte]
+    if otimizar:
+        sugestao = aportes_svc.otimizar_pesos(
+            series, [v for _, v, _ in entradas], pesos, aporte_mensal, horizonte, futura,
+            inflacao_hist, corrigir_aporte, semente,
+        )
+        if not sugestao:
+            return resposta | {"distribuicao": []}
+        return resposta | {k: v for k, v in sugestao.items() if k != "pcts"} | {
+            "distribuicao": [
+                {"ticker": e.ticker, "pct_atual": round(w * 100, 2), "pct_sugerido": p}
+                for (e, _, _), w, p in zip(entradas, pesos, sugestao["pcts"])
+            ]
+        }
     resultado = aportes_svc.simular_aportes(
         series,
         [v for _, v, _ in entradas],
