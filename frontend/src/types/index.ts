@@ -642,3 +642,178 @@ export interface OtimizacaoAportesResponse {
   prob_abaixo_sugerida: number | null;
   simulacoes: number | null;
 }
+
+// ── Aba "Swing trade" (Monte Carlo de 1 mês) ──────────────────────────────
+export type VolSwing = "recente" | "historica";
+
+export interface SwingStatus {
+  running: boolean;
+  processed: number;
+  total: number;
+  errors: number;
+  cached_count: number;
+  ultima_data: string | null;
+  last_updated: string | null;
+}
+
+export interface SwingEntry {
+  ticker: string;
+  company_name: string | null;
+  setor: string | null;
+  pl: number | null;
+  dy_esperado: number | null;
+  aprovado_graham: boolean;
+  data_base: string;
+  data_alvo: string;
+  preco_base: number;
+  dias_historico: number;
+  volume_medio: number;
+  retorno_1m: number | null;
+  retorno_3m: number | null;
+  vol_anual_historica: number;
+  vol_anual_recente: number;
+  p5: number;
+  p10: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p90: number;
+  p95: number;
+  media: number;
+  desvio: number;
+  prob_alta: number;
+  prob_acima_alvo: number;
+  prob_abaixo_stop: number;
+  prob_tocar_alvo: number;
+  prob_tocar_stop: number;
+  prob_alvo_antes_stop: number;
+}
+
+export interface SwingParams {
+  horizonte: number;
+  anos: number;
+  vol: VolSwing;
+  alvo: number;
+  stop: number;
+  semente: number;
+  data_base: string | null;
+}
+
+export interface SwingRankingResponse extends Omit<SwingParams, "data_base"> {
+  simulacoes: number;
+  data_base: string | null;
+  com_historico: number;
+  itens: SwingEntry[];
+}
+
+export interface SwingPontoFuturo {
+  dia: number;
+  data: string;
+  p5: number;
+  p10: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p90: number;
+  p95: number;
+}
+
+export interface SwingDetalhe {
+  ticker: string;
+  preco_base: number;
+  passado: { data: string; preco: number }[];
+  futuro: SwingPontoFuturo[];
+  caminhos: number[][];
+  realizado: { data: string; preco: number }[];
+}
+
+/** Uma linha do CSV baixado (retornos em %). */
+export interface SwingPrevisao {
+  ticker: string;
+  data_base: string;
+  horizonte: number;
+  posicao: number | null;
+  preco_base: number | null;
+  p5: number;
+  p10: number | null;
+  p25: number;
+  p50: number;
+  p75: number;
+  p90: number | null;
+  p95: number;
+  prob_alta: number;
+  alvo: number | null;
+  stop: number | null;
+  prob_tocar_alvo: number | null;
+  prob_tocar_stop: number | null;
+}
+
+export interface SwingLinhaAvaliada extends SwingPrevisao {
+  sem_dado: boolean;
+  retorno_real: number | null;
+  maximo_real: number | null;
+  minimo_real: number | null;
+  dias: number | null;
+  completo: boolean | null;
+  data_fim: string | null;
+  percentil_real: number | null;
+  faixa: string | null;
+  dentro_90: boolean | null;
+  dentro_50: boolean | null;
+  subiu: boolean | null;
+  tocou_alvo: boolean | null;
+  tocou_stop: boolean | null;
+}
+
+export interface SwingResumo {
+  n: number;
+  completas: number;
+  sem_dado: number;
+  dentro_90: number | null;
+  dentro_50: number | null;
+  acima_mediana: number | null;
+  acerto_direcao: number | null;
+  prob_alta_media: number | null;
+  subiram: number | null;
+  brier: number | null;
+  brier_moeda: number | null;
+  brier_taxa_real: number | null;
+  prob_tocar_alvo_media: number | null;
+  tocaram_alvo: number | null;
+  retorno_medio: number | null;
+  retorno_previsto_medio: number | null;
+  top: number | null;
+  retorno_top: number | null;
+  retorno_ibov: number | null;
+  correlacao_ranking: number | null;
+  meses_top_ganhou_media: number | null;
+  calibracao: { faixa: string; n: number; prob_media: number | null; subiram: number }[];
+  faixas: { faixa: string; esperado: number; observado: number }[];
+}
+
+export interface SwingAvaliacao {
+  data_base: string;
+  horizonte: number;
+  fonte: string;
+  resumo: SwingResumo;
+  linhas: SwingLinhaAvaliada[];
+}
+
+export interface SwingPeriodoTeste {
+  data_base: string;
+  n: number;
+  dentro_90: number | null;
+  dentro_50: number | null;
+  acerto_direcao: number | null;
+  prob_alta_media: number | null;
+  subiram: number | null;
+  retorno_medio: number | null;
+  retorno_top: number | null;
+  retorno_ibov: number | null;
+  correlacao_ranking: number | null;
+}
+
+export interface SwingTeste {
+  periodos: SwingPeriodoTeste[];
+  geral: SwingResumo;
+}

@@ -100,3 +100,16 @@ class InflacaoCache(Base):
     anuais_json: Mapped[str | None] = mapped_column(Text)  # {"AAAA": IPCA %} ou {"AAAA-MM": IPCA %}
     fonte: Mapped[str | None] = mapped_column(String(100))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HistoricoDiario(Base):
+    """Fechamentos ajustados e volumes diários dos últimos anos (Yahoo) de todas as ações do
+    screener, para a aba "Swing trade" (Monte Carlo de 1 mês)."""
+
+    __tablename__ = "historico_diario"
+
+    ticker: Mapped[str] = mapped_column(String(20), primary_key=True, index=True)
+    dados_json: Mapped[str | None] = mapped_column(Text)  # {"datas": [...], "fechamentos": [...], "volumes": [...]}
+    inicio: Mapped[str | None] = mapped_column(String(10))
+    fim: Mapped[str | None] = mapped_column(String(10))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

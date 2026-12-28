@@ -122,6 +122,14 @@ Indicadores calculados e exibidos com semáforo (verde/amarelo/vermelho):
 - Por ação, em reais de hoje (IPCA esperado do Focus ou fixo): mediana real a.a., cenário ruim (p5) e bom (p95) a.a., p25/p75, chance de ganhar da inflação, de dobrar (real), de perder nominal, de queda ≥ 30% do pico e queda máxima mediana
 - Ranking na tela: botões "Ordenar por" combináveis (média das posições); padrão = mediana real a.a. + cenário ruim. Filtros: mínimo de anos de história (padrão 15), chance mínima de ganhar da inflação, DY mínimo, só Graham. Clicar na linha abre o leque de futuros da ação (`POST /api/carteira/analisar` com ela sozinha, 20.000 futuros e teste no passado)
 
+### 13. Swing trade (aba `/swing-trade`, menu "Swing Trade")
+- Cotações diárias ajustadas + volume do Yahoo (5 anos) de todas as ações do screener + Ibovespa, tabela `historico_diario` (`POST /api/swing-trade/refresh`, botão "Atualizar cotações")
+- `GET /api/swing-trade/ranking?horizonte=21&anos=2&vol=recente|historica&alvo=5&stop=5&semente=&data_base=` (`services/swing_trade.py`): Monte Carlo de cada ação sozinha, 10.000 futuros de `horizonte` pregões (21 ≈ 1 mês). Bootstrap em blocos de dias seguidos (média 5 pregões) dos retornos em log dos últimos `anos`; com `vol=recente` (padrão) cada dia é dividido pela volatilidade da época (EWMA λ = 0,94) e multiplicado pela de hoje (filtered historical simulation); incerteza da média (t de Student × erro padrão). Retornos diários > +100% / < −80% saem
+- Por ação: percentis 5/10/25/50/75/90/95 do retorno no fim, chance de alta, de fechar acima do alvo / abaixo do stop, de tocar o alvo / stop (fechamento de algum dia) e alvo antes do stop; volume médio R$ (21 pregões), retorno 1M/3M, volatilidade. `data_base` simula como se fosse uma data passada
+- Tela: filtros de volume mínimo (padrão R$ 1 mi/dia), chance de alta, mediana, Graham; "Ordenar por" combinável (padrão mediana + cenário ruim). Linha abre o leque dia a dia (`GET /acao/{ticker}`, com o que aconteceu se a data base for passada)
+- **Baixar simulação** (CSV `;` e vírgula decimal, `lib/swingCsv.ts`) e, no mês seguinte, **Enviar CSV** (`POST /api/swing-trade/avaliar`): baixa as cotações de agora e mostra % na faixa de 90% e 50%, onde caiu cada resultado (percentil), acerto da direção, Brier da chance de alta, calibração, toque do alvo, N primeiras do arquivo × média × Ibovespa, correlação de Spearman mediana prevista × real. Período incompleto = parcial até o último pregão
+- **Teste no passado** (`GET /api/swing-trade/teste-passado?meses=12&volume_minimo=`): os mesmos números para cada um dos últimos 12 períodos, simulando só com os dados até a data (1.000 futuros por ação)
+
 ---
 
 ## Estrutura de Pastas

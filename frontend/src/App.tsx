@@ -10,6 +10,7 @@ import MonteCarloRanking from "./pages/MonteCarloRanking";
 import RetornoReal from "./pages/RetornoReal";
 import Screener from "./pages/Screener";
 import Stock from "./pages/Stock";
+import SwingTrade from "./pages/SwingTrade";
 
 export default function App() {
   return (
@@ -25,6 +26,7 @@ export default function App() {
         <Route path="/governos" element={<SetoresGovernos />} />
         <Route path="/carteira" element={<CarteiraRecomendada />} />
         <Route path="/monte-carlo" element={<MonteCarloRanking />} />
+        <Route path="/swing-trade" element={<SwingTrade />} />
       </Route>
     </Routes>
   );
