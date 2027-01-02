@@ -19,6 +19,9 @@ import type {
   DividendRankingEntry,
   DividendRankingFilters,
   DividendsResponse,
+  ExperienciasParams,
+  ExperienciasResponse,
+  ExperienciasStatus,
   FundamentalsResponse,
   GrahamResponse,
   HistoryPoint,
@@ -168,6 +171,10 @@ export const api = {
     const { data_base: _base, semente: _semente, ...resto } = p;
     return get<SwingTeste>(`/swing-trade/teste-passado?${paramsCorrelacao(resto)}`);
   },
+
+  getExperienciasStatus: () => get<ExperienciasStatus>("/experiencias/status"),
+  refreshExperiencias: () => post<{ message: string }>("/experiencias/refresh", {}),
+  getExperiencias: (p: ExperienciasParams) => get<ExperienciasResponse>(`/experiencias/?${paramsCorrelacao({ ...p })}`),
 
   // lados: só os mandatos com classificação trocada, ex.: { temer: "fora" }
   getGovernos: (medida: MedidaGoverno, lados: Record<string, LadoGoverno>) => {

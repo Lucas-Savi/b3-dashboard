@@ -4,6 +4,7 @@ import CarteiraRecomendada from "./pages/CarteiraRecomendada";
 import CorrelacaoSetores from "./pages/CorrelacaoSetores";
 import SetoresGovernos from "./pages/SetoresGovernos";
 import DividendRanking from "./pages/DividendRanking";
+import ExperienciasGraham from "./pages/ExperienciasGraham";
 import Home from "./pages/Home";
 import InvestidorInteligente from "./pages/InvestidorInteligente";
 import MonteCarloRanking from "./pages/MonteCarloRanking";
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="/carteira" element={<CarteiraRecomendada />} />
         <Route path="/monte-carlo" element={<MonteCarloRanking />} />
         <Route path="/swing-trade" element={<SwingTrade />} />
+        <Route path="/experiencias" element={<ExperienciasGraham />} />
       </Route>
     </Routes>
   );
