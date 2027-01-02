@@ -847,3 +847,107 @@ export interface SwingTeste {
   periodos: SwingPeriodoTeste[];
   geral: SwingResumo;
 }
+
+// ---------------------------------------------------------------- Experiências de Graham
+
+export interface ExperienciasStatus {
+  running: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  processed: number;
+  total: number;
+  errors: number;
+  etapa: string | null;
+  erro_cvm: string | null;
+  cached_count: number;
+  empresas_cvm: number;
+  last_updated: string | null;
+}
+
+export interface ExperienciaAno {
+  ano: number;
+  n: number;
+  retorno: number | null;
+  retorno_prazo: number | null;
+  percentil_sorteio: number | null;
+  acoes: string[];
+}
+
+export interface ExperienciaResumo {
+  ano_inicio: number;
+  ano_fim: number;
+  anos: number;
+  acoes_media: number | null;
+  cagr: number | null;
+  cagr_universo: number | null;
+  cagr_ibov: number | null;
+  cagr_ipca: number | null;
+  cagr_real: number | null;
+  excesso_universo: number | null;
+  pct_anos_bate_universo: number | null;
+  pct_anos_bate_ibov: number | null;
+  pior_ano: number | null;
+  melhor_ano: number | null;
+  percentil_sorteio: number | null;
+  experiencias: number;
+  experiencia_media_anual: number | null;
+  experiencia_universo_anual: number | null;
+  experiencia_ibov_anual: number | null;
+  pct_experiencias_bate_universo: number | null;
+}
+
+export interface ExperienciaSelecao {
+  ticker: string;
+  empresa: string | null;
+  setor: string | null;
+  aprovado_graham: boolean;
+  valor: number | null;
+  preco: number | null;
+  dy: number | null;
+  pl: number | null;
+}
+
+export interface ExperienciaCriterio {
+  id: string;
+  numero: number;
+  nome: string;
+  livro: string;
+  regra: string;
+  anos: ExperienciaAno[];
+  resumo: ExperienciaResumo | null;
+  resumo_comum: ExperienciaResumo | null;
+  selecao_atual: ExperienciaSelecao[];
+}
+
+export interface ExperienciaMercadoAno {
+  ano: number;
+  mes: string;
+  n_universo: number;
+  n_carteira: number;
+  universo: number | null;
+  universo_prazo: number | null;
+  ibov: number | null;
+  ibov_prazo: number | null;
+  ipca: number | null;
+  ipca_prazo: number | null;
+}
+
+export interface ExperienciasResponse {
+  n: number;
+  prazo: number;
+  volume_minimo: number;
+  semente: number;
+  ultimo_mes: string | null;
+  mes_selecao_atual: string | null;
+  ano_inicio_comum: number | null;
+  anos_com_cvm: number[];
+  acoes_com_historico: number;
+  anos: ExperienciaMercadoAno[];
+  criterios: ExperienciaCriterio[];
+}
+
+export interface ExperienciasParams {
+  n: number;
+  prazo: number;
+  volume_minimo: number;
+}

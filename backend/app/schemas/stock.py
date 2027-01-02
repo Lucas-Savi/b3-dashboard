@@ -847,3 +847,102 @@ class SwingPeriodoTeste(BaseModel):
 class SwingTesteResponse(BaseModel):
     periodos: list[SwingPeriodoTeste]
     geral: SwingResumo
+
+
+# ---------------------------------------------------------------- Experiências de Graham
+
+
+class ExperienciasStatusResponse(BaseModel):
+    running: bool
+    started_at: str | None = None
+    finished_at: str | None = None
+    processed: int = 0
+    total: int = 0
+    errors: int = 0
+    etapa: str | None = None
+    erro_cvm: str | None = None
+    cached_count: int = 0
+    empresas_cvm: int = 0
+    last_updated: str | None = None
+
+
+class ExperienciaAno(BaseModel):
+    ano: int
+    n: int = Field(description="Ações na carteira")
+    retorno: float | None = Field(description="Retorno total em 1 ano (%), de junho a junho")
+    retorno_prazo: float | None = Field(None, description="Retorno total no prazo da experiência (%)")
+    percentil_sorteio: float | None = Field(None, description="% das carteiras sorteadas que ficaram abaixo")
+    acoes: list[str]
+
+
+class ExperienciaResumo(BaseModel):
+    ano_inicio: int
+    ano_fim: int
+    anos: int
+    acoes_media: float | None = None
+    cagr: float | None = Field(None, description="Média anual composta, carteira remontada todo junho (%)")
+    cagr_universo: float | None = None
+    cagr_ibov: float | None = None
+    cagr_ipca: float | None = None
+    cagr_real: float | None = None
+    excesso_universo: float | None = None
+    pct_anos_bate_universo: float | None = None
+    pct_anos_bate_ibov: float | None = None
+    pior_ano: float | None = None
+    melhor_ano: float | None = None
+    percentil_sorteio: float | None = None
+    experiencias: int = 0
+    experiencia_media_anual: float | None = None
+    experiencia_universo_anual: float | None = None
+    experiencia_ibov_anual: float | None = None
+    pct_experiencias_bate_universo: float | None = None
+
+
+class ExperienciaSelecao(BaseModel):
+    ticker: str
+    empresa: str | None = None
+    setor: str | None = None
+    aprovado_graham: bool = False
+    valor: float | None = Field(None, description="Valor do indicador do critério")
+    preco: float | None = None
+    dy: float | None = None
+    pl: float | None = None
+
+
+class ExperienciaCriterio(BaseModel):
+    id: str
+    numero: int
+    nome: str
+    livro: str
+    regra: str
+    anos: list[ExperienciaAno]
+    resumo: ExperienciaResumo | None = None
+    resumo_comum: ExperienciaResumo | None = None
+    selecao_atual: list[ExperienciaSelecao] = []
+
+
+class ExperienciaMercadoAno(BaseModel):
+    ano: int
+    mes: str
+    n_universo: int
+    n_carteira: int = Field(description="Ações por carteira no ano (n, ou 1/3 do universo se for menor)")
+    universo: float | None = None
+    universo_prazo: float | None = None
+    ibov: float | None = None
+    ibov_prazo: float | None = None
+    ipca: float | None = None
+    ipca_prazo: float | None = None
+
+
+class ExperienciasResponse(BaseModel):
+    n: int
+    prazo: int
+    volume_minimo: float
+    semente: int
+    ultimo_mes: str | None = None
+    mes_selecao_atual: str | None = None
+    ano_inicio_comum: int | None = None
+    anos_com_cvm: list[int] = []
+    acoes_com_historico: int = 0
+    anos: list[ExperienciaMercadoAno]
+    criterios: list[ExperienciaCriterio]

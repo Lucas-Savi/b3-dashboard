@@ -113,3 +113,48 @@ class HistoricoDiario(Base):
     inicio: Mapped[str | None] = mapped_column(String(10))
     fim: Mapped[str | None] = mapped_column(String(10))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HistoricoMensal(Base):
+    """Histórico mensal desde 2000 (Yahoo) de todas as ações do screener, para a aba "Experiências
+    de Graham": fechamento só com desdobramentos, fechamento ajustado por proventos, maior
+    fechamento do mês, volume financeiro médio por dia, proventos e desdobramentos do mês."""
+
+    __tablename__ = "historico_mensal"
+
+    ticker: Mapped[str] = mapped_column(String(20), primary_key=True, index=True)
+    dados_json: Mapped[str | None] = mapped_column(Text)  # {"meses": [...], "f": [...], "a": [...], ...}
+    inicio: Mapped[str | None] = mapped_column(String(7))
+    fim: Mapped[str | None] = mapped_column(String(7))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class CvmDemonstrativo(Base):
+    """Números anuais de uma empresa tirados das DFPs da CVM (dados.cvm.gov.br), em R$."""
+
+    __tablename__ = "cvm_demonstrativo"
+
+    cnpj: Mapped[str] = mapped_column(String(14), primary_key=True)
+    ano: Mapped[int] = mapped_column(Integer, primary_key=True)
+    nome: Mapped[str | None] = mapped_column(String(200))
+    dados_json: Mapped[str | None] = mapped_column(Text)  # {receita, lucro, ativo_circulante, ...}
+
+
+class CvmTicker(Base):
+    """Código de negociação → CNPJ da empresa (formulário cadastral FCA da CVM)."""
+
+    __tablename__ = "cvm_ticker"
+
+    codigo: Mapped[str] = mapped_column(String(12), primary_key=True)
+    cnpj: Mapped[str] = mapped_column(String(14), index=True)
+    nome: Mapped[str | None] = mapped_column(String(200))
+
+
+class CvmArquivo(Base):
+    """Arquivos anuais da CVM já processados (para não baixar de novo os anos fechados)."""
+
+    __tablename__ = "cvm_arquivo"
+
+    nome: Mapped[str] = mapped_column(String(60), primary_key=True)
+    linhas: Mapped[int | None] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
