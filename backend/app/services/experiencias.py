@@ -47,6 +47,9 @@ MESES_HISTORIA_MAXIMO = 36  # critério 7: pelo menos 3 anos de cotação antes
 ANOS_QUALIDADE = 10
 MIN_ANOS_QUALIDADE = 5
 SORTEIOS = 2000
+DY_MAXIMO = 15.0  # critério 2: DY acima disso é provento extraordinário
+ANOS_RECORRENCIA = 5  # critério 2: pagou em todos os últimos 5 anos menos um, no máximo
+MIN_ANOS_RECORRENCIA = 3
 FRACAO_UNIVERSO = 3
 MIN_ACOES = 5
 
@@ -59,7 +62,7 @@ CRITERIOS = [
     {
         "id": "dy_alto", "numero": 2, "nome": "Dividend yield alto",
         "livro": "Uma taxa de dividendos muito alta",
-        "regra": "Maior DY = proventos dos últimos 12 meses ÷ preço (Yahoo).",
+        "regra": "Maior DY = proventos dos últimos 12 meses ÷ preço (Yahoo), até 15%, só de quem pagou provento em pelo menos 4 dos últimos 5 anos (com menos história, em todos menos um, mín. 3 anos).",
     },
     {
         "id": "dividendos_longos", "numero": 3, "nome": "Dividendos há muitos anos",
@@ -318,6 +321,13 @@ def candidatos(dados: dict, mes: pd.Period, volume_minimo: float) -> pd.DataFram
                 seguidos += 1
                 ano -= 1
         linha["anos_dividendos"] = seguidos
+        # 2. Só conta o DY de quem paga com recorrência e sem DY absurdo (um provento enorme de
+        # uma vez só, tipo 59%, não é "taxa de dividendos alta")
+        observados = [a_ for a_ in range(mes.year - ANOS_RECORRENCIA, mes.year) if inicio is not None and a_ >= inicio.year]
+        pagos = sum(1 for a_ in observados if a_ in div_anual.index and div_anual.at[a_, t] > 0)
+        recorrente = len(observados) >= MIN_ANOS_RECORRENCIA and pagos >= len(observados) - 1
+        dy = linha["dy"]
+        linha["dy_recorrente"] = dy if dy is not None and 0 < dy <= DY_MAXIMO and recorrente else None
         # 6. Preço em R$ na época
         linha["preco_nominal"] = float(preco[t] * splits_depois.get(t, 1.0))
         # 7. Preço ÷ máximo anterior
@@ -405,7 +415,7 @@ def tamanho_carteira(n: int, universo: int) -> int | None:
 # (coluna, maior é melhor?)
 ORDEM = {
     "pl_baixo": ("pl", False),
-    "dy_alto": ("dy", True),
+    "dy_alto": ("dy_recorrente", True),
     "dividendos_longos": ("anos_dividendos", True),
     "empresa_grande": ("acoes", True),
     "financeira_forte": ("liquidez_corrente", True),
